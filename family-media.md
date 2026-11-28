@@ -88,7 +88,7 @@ Process a source folder into a generated album directory outside the repository:
 pnpm family-media process \
   --source-dir /path/to/untouched/crete \
   --output-dir /path/to/family-media-work \
-  --album-id crete2015 \
+  --album-id crete-2015 \
   --title "Crete 2015" \
   --date 2015-06-05 \
   --place Crete \
@@ -102,8 +102,8 @@ Use `manifest` to describe an already-processed `thumbs/` plus `web/` or `displa
 `index` to build `albums.json` from an albums directory:
 
 ```sh
-pnpm family-media manifest --album-dir /path/to/family-media-work/crete2015 \
-  --album-id crete2015 --title "Crete 2015"
+pnpm family-media manifest --album-dir /path/to/family-media-work/crete-2015 \
+  --album-id crete-2015 --title "Crete 2015"
 pnpm family-media index --albums-root /path/to/family-media-work
 ```
 

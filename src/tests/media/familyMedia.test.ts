@@ -12,7 +12,7 @@ vi.stubEnv('VITE_FAMILY_MEDIA_BASE_URL', 'https://media.test')
 const manifest = {
   version: 1,
   generatedAt: '2026-11-20T00:00:00Z',
-  id: 'crete2015compressed',
+  id: 'crete-2015',
   title: 'Crete 2015',
   count: 1,
   cover: 'thumbs/photo.webp',
@@ -38,8 +38,8 @@ describe('family media manifests', () => {
     expect(toMediaItems(album)).toEqual([
       {
         type: 'photo',
-        src: familyMediaUrl('crete2015compressed', 'web/photo.webp'),
-        thumb: familyMediaUrl('crete2015compressed', 'thumbs/photo.webp'),
+        src: familyMediaUrl('crete-2015', 'web/photo.webp'),
+        thumb: familyMediaUrl('crete-2015', 'thumbs/photo.webp'),
         width: 960,
         height: 1280,
         alt: 'Beach'
@@ -74,7 +74,7 @@ describe('family media manifests', () => {
       generatedAt: '2026-11-20T00:00:00Z',
       albums: [
         {
-          id: 'crete2015compressed',
+          id: 'crete-2015',
           title: 'Crete 2015',
           date: null,
           cover: 'thumbs/photo.webp',
@@ -83,9 +83,7 @@ describe('family media manifests', () => {
       ]
     })
 
-    expect(albumCoverUrl(index.albums[0])).toBe(
-      familyMediaUrl('crete2015compressed', 'thumbs/photo.webp')
-    )
+    expect(albumCoverUrl(index.albums[0])).toBe(familyMediaUrl('crete-2015', 'thumbs/photo.webp'))
   })
 
   it('refuses to build URLs without a configured media host', () => {

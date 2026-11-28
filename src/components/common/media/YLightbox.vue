@@ -10,15 +10,16 @@
       <div
         class="absolute inset-x-0 top-0 z-10 flex items-center justify-between px-4 py-2 text-sm bg-gradient-to-b from-black/60 to-transparent"
       >
-        <span>{{ index + 1 }} / {{ items.length }}</span>
-        <div class="flex items-center gap-4">
-          <slot name="actions" :item="items[index]" :index />
+        <span class="tabular-nums opacity-85">{{ index + 1 }} / {{ items.length }}</span>
+        <div class="flex items-center gap-2">
+          <slot name="actions" :item="items[index]" :index :buttonClass="TOOLBAR_BUTTON" />
           <button
             v-if="items.length > 1"
             type="button"
             :aria-label="isPlaying ? 'Pause slideshow' : 'Play slideshow'"
+            :title="isPlaying ? 'Pause slideshow' : 'Play slideshow'"
             :aria-pressed="isPlaying"
-            class="w-9 h-9 flex items-center justify-center rounded-full bg-black/40 hover:bg-black/70 transition-colors"
+            :class="TOOLBAR_BUTTON"
             @click="isPlaying = !isPlaying"
           >
             <svg
@@ -38,10 +39,21 @@
             ref="closeButton"
             type="button"
             aria-label="Close"
-            class="w-8 h-8 text-xl opacity-80 hover:opacity-100"
+            title="Close"
+            :class="TOOLBAR_BUTTON"
             @click="index = null"
           >
-            ✕
+            <svg
+              viewBox="0 0 24 24"
+              class="w-5 h-5"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2"
+              stroke-linecap="round"
+              aria-hidden="true"
+            >
+              <path d="M6 6l12 12M18 6L6 18" />
+            </svg>
           </button>
         </div>
       </div>
@@ -58,7 +70,7 @@
         :items
         :modelValue="index"
         :renderWindow="1"
-        :transition="1000"
+        :transition="wrapping ? 0 : isPlaying ? 1000 : 300"
         @update:modelValue="index = $event"
       >
         <template #slide="{ item, isActive }">
@@ -124,6 +136,13 @@ const props = defineProps<{
   items: MediaItem[]
 }>()
 
+defineSlots<{
+  actions(props: { item: MediaItem | undefined; index: number; buttonClass: string }): unknown
+}>()
+
+const TOOLBAR_BUTTON =
+  'w-9 h-9 flex items-center justify-center rounded-full text-inherit bg-black/40 hover:bg-black/70 transition-colors'
+
 // Index of the open item, or null when closed
 const index = defineModel<number | null>({ required: true })
 const isPlaying = ref(false)
@@ -152,10 +171,17 @@ watch(
 )
 
 const currentItem = () => (index.value === null ? undefined : props.items[index.value])
+const wrapping = ref(false)
 const advance = () => {
-  if (index.value !== null && props.items.length > 1) {
-    index.value = (index.value + 1) % props.items.length
+  if (index.value === null || props.items.length < 2) return
+  if (index.value < props.items.length - 1) {
+    index.value++
+    return
   }
+  // Jump back to the start instead of sliding across every item
+  wrapping.value = true
+  index.value = 0
+  requestAnimationFrame(() => requestAnimationFrame(() => (wrapping.value = false)))
 }
 const advanceAfterVideo = () => {
   if (isPlaying.value) advance()
