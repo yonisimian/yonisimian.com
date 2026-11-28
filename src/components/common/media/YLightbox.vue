@@ -22,18 +22,7 @@
             :class="TOOLBAR_BUTTON"
             @click="isPlaying = !isPlaying"
           >
-            <svg
-              v-if="isPlaying"
-              viewBox="0 0 24 24"
-              class="w-5 h-5"
-              fill="currentColor"
-              aria-hidden="true"
-            >
-              <path d="M7 5h4v14H7zM15 5h4v14h-4z" />
-            </svg>
-            <svg v-else viewBox="0 0 24 24" class="w-5 h-5" fill="currentColor" aria-hidden="true">
-              <path d="M8 5v14l11-7z" />
-            </svg>
+            <span :class="isPlaying ? 'i-ph-pause-fill' : 'i-ph-play-fill'" aria-hidden="true" />
           </button>
           <button
             ref="closeButton"
@@ -43,17 +32,7 @@
             :class="TOOLBAR_BUTTON"
             @click="index = null"
           >
-            <svg
-              viewBox="0 0 24 24"
-              class="w-5 h-5"
-              fill="none"
-              stroke="currentColor"
-              stroke-width="2"
-              stroke-linecap="round"
-              aria-hidden="true"
-            >
-              <path d="M6 6l12 12M18 6L6 18" />
-            </svg>
+            <span class="i-ph-x-bold" aria-hidden="true" />
           </button>
         </div>
       </div>
@@ -90,35 +69,19 @@
             v-if="index > 0"
             type="button"
             aria-label="Previous"
-            class="absolute left-2 top-1/2 -translate-y-1/2 w-10 h-10 flex items-center justify-center rounded-full bg-black/40 hover:bg-black/70"
+            :class="[NAV_BUTTON, 'left-2']"
             @click="prev"
           >
-            <svg
-              viewBox="0 0 24 24"
-              class="w-6 h-6"
-              fill="none"
-              stroke="currentColor"
-              stroke-width="2"
-            >
-              <path d="M15 6l-6 6 6 6" />
-            </svg>
+            <span class="i-ph-caret-left-bold text-lg" aria-hidden="true" />
           </button>
           <button
             v-if="index < items.length - 1"
             type="button"
             aria-label="Next"
-            class="absolute right-2 top-1/2 -translate-y-1/2 w-10 h-10 flex items-center justify-center rounded-full bg-black/40 hover:bg-black/70"
+            :class="[NAV_BUTTON, 'right-2']"
             @click="next"
           >
-            <svg
-              viewBox="0 0 24 24"
-              class="w-6 h-6"
-              fill="none"
-              stroke="currentColor"
-              stroke-width="2"
-            >
-              <path d="M9 6l6 6-6 6" />
-            </svg>
+            <span class="i-ph-caret-right-bold text-lg" aria-hidden="true" />
           </button>
         </template>
       </YCarousel>
@@ -130,6 +93,7 @@
 import { nextTick, onUnmounted, ref, useTemplateRef, watch } from 'vue'
 import { useEventListener } from '@vueuse/core'
 import { useFreezeScroll } from '/@/composables/useFreezeScroll'
+import { useSlideshow } from '/@/composables/useSlideshow'
 import type { MediaItem } from '/@/types/media'
 
 const props = defineProps<{
@@ -141,11 +105,13 @@ defineSlots<{
 }>()
 
 const TOOLBAR_BUTTON =
-  'w-9 h-9 flex items-center justify-center rounded-full text-inherit bg-black/40 hover:bg-black/70 transition-colors'
+  'w-9 h-9 flex items-center justify-center rounded-full text-lg text-inherit bg-black/40 hover:bg-black/70 transition-colors'
+const NAV_BUTTON =
+  'absolute top-1/2 -translate-y-1/2 w-10 h-10 flex items-center justify-center rounded-full bg-black/40 hover:bg-black/70 transition-colors'
 
 // Index of the open item, or null when closed
 const index = defineModel<number | null>({ required: true })
-const isPlaying = ref(false)
+const { isPlaying, wrapping, advanceAfterVideo } = useSlideshow(index, () => props.items)
 const autoplayMessage = ref('')
 
 const dialog = useTemplateRef<HTMLDivElement>('dialog')
@@ -157,7 +123,6 @@ watch(
   () => index.value !== null,
   async (open) => {
     if (!open) {
-      isPlaying.value = false
       autoplayMessage.value = ''
       unfreezeScroll()
       opener?.focus()
@@ -170,39 +135,7 @@ watch(
   }
 )
 
-const currentItem = () => (index.value === null ? undefined : props.items[index.value])
-const wrapping = ref(false)
-const advance = () => {
-  if (index.value === null || props.items.length < 2) return
-  if (index.value < props.items.length - 1) {
-    index.value++
-    return
-  }
-  // Jump back to the start instead of sliding across every item
-  wrapping.value = true
-  index.value = 0
-  requestAnimationFrame(() => requestAnimationFrame(() => (wrapping.value = false)))
-}
-const advanceAfterVideo = () => {
-  if (isPlaying.value) advance()
-}
-
 watch([index, isPlaying], () => (autoplayMessage.value = ''))
-
-watch(
-  [isPlaying, index, () => props.items.length],
-  ([playing, currentIndex, itemCount], _, onCleanup) => {
-    if (!playing || currentIndex === null || itemCount < 2) {
-      if (itemCount < 2) isPlaying.value = false
-      return
-    }
-
-    if (currentItem()?.type === 'video') return
-
-    const timeout = window.setTimeout(advance, 5000)
-    onCleanup(() => window.clearTimeout(timeout))
-  }
-)
 
 const trapFocus = (e: KeyboardEvent) => {
   const focusables = [

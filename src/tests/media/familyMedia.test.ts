@@ -1,8 +1,11 @@
 import { describe, expect, it, vi } from 'vitest'
 import {
   albumCoverUrl,
+  formatAlbumDate,
+  formatBytes,
   parseFamilyMediaAlbumIndex,
   parseFamilyMediaManifest,
+  plural,
   toMediaItems
 } from '/@/functions/familyMedia'
 import { familyMediaUrl } from '/@/functions/media'
@@ -90,5 +93,15 @@ describe('family media manifests', () => {
     vi.stubEnv('VITE_FAMILY_MEDIA_BASE_URL', '')
     expect(() => familyMediaUrl('albums.json')).toThrow('VITE_FAMILY_MEDIA_BASE_URL is not set')
     vi.stubEnv('VITE_FAMILY_MEDIA_BASE_URL', 'https://media.test')
+  })
+})
+
+describe('family media formatting', () => {
+  it('formats album dates, sizes and counts', () => {
+    expect(formatAlbumDate('2015-06-05')).toBe('5 June 2015')
+    expect(formatBytes(512)).toBe('512 B')
+    expect(formatBytes(323_000)).toBe('323 KB')
+    expect(formatBytes(1_234_000_000)).toBe('1.2 GB')
+    expect([plural(1, 'photo'), plural(3, 'photo')]).toEqual(['1 photo', '3 photos'])
   })
 })

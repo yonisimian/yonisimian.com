@@ -126,3 +126,20 @@ export const toMediaItems = (album: FamilyMediaAlbumManifest): MediaItem[] =>
 
 export const albumCoverUrl = (album: Pick<FamilyMediaAlbum, 'id' | 'cover'>): string =>
   familyMediaUrl(album.id, album.cover)
+
+export const plural = (count: number, noun: string): string =>
+  `${count} ${noun}${count === 1 ? '' : 's'}`
+
+export const formatAlbumDate = (date: string): string =>
+  new Date(`${date}T00:00:00Z`).toLocaleDateString('en-GB', {
+    day: 'numeric',
+    month: 'long',
+    year: 'numeric',
+    timeZone: 'UTC'
+  })
+
+export const formatBytes = (bytes: number): string => {
+  const units = ['B', 'KB', 'MB', 'GB']
+  const exponent = Math.min(Math.floor(Math.log(Math.max(bytes, 1)) / Math.log(1000)), 3)
+  return `${(bytes / 1000 ** exponent).toFixed(exponent > 1 ? 1 : 0)} ${units[exponent]}`
+}

@@ -87,8 +87,13 @@ const routes: RouteRecordRaw[] = [
     component: () => import('/@/views/PrivacyView.vue')
   },
   {
-    path: '/family-media/:albumId?',
-    component: () => import('/@/views/FamilyMediaView.vue')
+    path: '/family-media',
+    component: () => import('/@/views/FamilyAlbumsView.vue')
+  },
+  {
+    path: '/family-media/:albumId',
+    component: () => import('/@/views/FamilyAlbumView.vue'),
+    props: true
   },
   {
     path: '/:pathMatch(.*)*',

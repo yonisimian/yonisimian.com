@@ -46,6 +46,8 @@ declare module 'vue' {
     DNDButton: typeof import('./components/dnd/DNDButton.vue')['default']
     EmailIcon: typeof import('./components/common/footer/icons/EmailIcon.vue')['default']
     ExpandableContent: typeof import('./components/common/ExpandableContent.vue')['default']
+    FamilyAlbumCard: typeof import('./components/familyMedia/FamilyAlbumCard.vue')['default']
+    FamilyMediaStatus: typeof import('./components/familyMedia/FamilyMediaStatus.vue')['default']
     Footer: typeof import('./components/common/footer/Footer.vue')['default']
     FooterIcon: typeof import('./components/common/footer/FooterIcon.vue')['default']
     FooterIcons: typeof import('./components/common/footer/FooterIcons.vue')['default']
