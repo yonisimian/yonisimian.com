@@ -12,15 +12,18 @@
         class="absolute inset-x-0 top-0 z-10 flex items-center justify-between px-4 py-2 text-sm bg-gradient-to-b from-black/60 to-transparent"
       >
         <span>{{ index + 1 }} / {{ items.length }}</span>
-        <button
-          ref="closeButton"
-          type="button"
-          aria-label="Close"
-          class="w-8 h-8 text-xl opacity-80 hover:opacity-100"
-          @click="index = null"
-        >
-          ✕
-        </button>
+        <div class="flex items-center gap-4">
+          <slot name="actions" :item="items[index]" :index />
+          <button
+            ref="closeButton"
+            type="button"
+            aria-label="Close"
+            class="w-8 h-8 text-xl opacity-80 hover:opacity-100"
+            @click="index = null"
+          >
+            ✕
+          </button>
+        </div>
       </div>
       <YCarousel
         height="100%"
@@ -109,7 +112,7 @@ watch(
 const trapFocus = (e: KeyboardEvent) => {
   const focusables = [
     ...(dialog.value?.querySelectorAll<HTMLElement>(
-      'button, video[controls]:not([tabindex="-1"])'
+      'button, a[href], video[controls]:not([tabindex="-1"])'
     ) ?? [])
   ]
   if (!focusables.length) return

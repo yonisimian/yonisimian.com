@@ -87,6 +87,10 @@ const routes: RouteRecordRaw[] = [
     component: () => import('/@/views/PrivacyView.vue')
   },
   {
+    path: '/family-media/:albumId?',
+    component: () => import('/@/views/FamilyMediaView.vue')
+  },
+  {
     path: '/:pathMatch(.*)*',
     redirect: '/'
   }

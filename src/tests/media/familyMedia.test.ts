@@ -1,0 +1,86 @@
+import { describe, expect, it } from 'vitest'
+import {
+  albumCoverUrl,
+  parseFamilyMediaAlbumIndex,
+  parseFamilyMediaManifest,
+  toMediaItems
+} from '/@/functions/familyMedia'
+import { mediaUrl } from '/@/functions/media'
+
+const manifest = {
+  version: 1,
+  generatedAt: '2026-11-20T00:00:00Z',
+  id: 'crete2015compressed',
+  title: 'Crete 2015',
+  count: 1,
+  cover: 'thumbs/photo.webp',
+  items: [
+    {
+      id: 'photo',
+      type: 'photo',
+      width: 960,
+      height: 1280,
+      caption: 'Beach',
+      variants: {
+        thumb: { url: 'thumbs/photo.webp', bytes: 1200 },
+        display: { url: 'web/photo.webp', bytes: 5000 }
+      }
+    }
+  ]
+}
+
+describe('family media manifests', () => {
+  it('validates a manifest and adapts photos to the shared media model', () => {
+    const album = parseFamilyMediaManifest(manifest, manifest.id)
+
+    expect(toMediaItems(album)).toEqual([
+      {
+        type: 'photo',
+        src: mediaUrl('crete2015compressed', 'web/photo.webp'),
+        thumb: mediaUrl('crete2015compressed', 'thumbs/photo.webp'),
+        width: 960,
+        height: 1280,
+        alt: 'Beach'
+      }
+    ])
+  })
+
+  it('rejects mismatched album IDs and unsafe asset paths', () => {
+    expect(() => parseFamilyMediaManifest(manifest, 'another-album')).toThrow()
+    expect(() =>
+      parseFamilyMediaManifest(
+        {
+          ...manifest,
+          items: [
+            {
+              ...manifest.items[0],
+              variants: {
+                ...manifest.items[0].variants,
+                display: { url: 'https://example.com/image.webp', bytes: 1 }
+              }
+            }
+          ]
+        },
+        manifest.id
+      )
+    ).toThrow()
+  })
+
+  it('accepts generated album indexes with a null date and prefixes covers with album ID', () => {
+    const index = parseFamilyMediaAlbumIndex({
+      version: 1,
+      generatedAt: '2026-11-20T00:00:00Z',
+      albums: [
+        {
+          id: 'crete2015compressed',
+          title: 'Crete 2015',
+          date: null,
+          cover: 'crete2015compressed/thumbs/photo.webp',
+          count: 1
+        }
+      ]
+    })
+
+    expect(albumCoverUrl(index.albums[0])).toBe(mediaUrl('crete2015compressed/thumbs/photo.webp'))
+  })
+})

@@ -118,3 +118,18 @@ pnpm family-media sync --albums-index /path/to/family-media-work/albums.json --e
 
 The pipeline uses `rclone` with a temporary, permission-restricted config assembled from `.env`;
 it does not persist R2 credentials in the repository or pass them on the command line.
+
+## Phase D Gallery
+
+The site serves the album list at `/family-media` and an album at `/family-media/<album-id>`.
+The album page fetches its own `manifest.json`; the list page requires the generated root
+`albums.json`. Upload both files to the bucket along with each album's media. Set
+`VITE_MEDIA_BASE_URL=https://family-media.yonisimian.com` in local `.env` and the Netlify
+build environment. The browser needs R2 CORS configured to allow `GET` from
+`https://yonisimian.com` and the local development origin.
+
+Gallery routes set `noindex,nofollow` and are excluded from the generated sitemap. Configure
+`X-Robots-Tag: noindex` on the media custom domain separately in Cloudflare. For original and
+ZIP links to download reliably across origins, configure their R2 response metadata with
+`Content-Disposition: attachment`; browsers may ignore the link's `download` attribute for a
+cross-origin URL.

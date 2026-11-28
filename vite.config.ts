@@ -33,6 +33,7 @@ export default defineConfig({
     }),
     Sitemap({
       hostname: 'https://yonisimian.com',
+      exclude: ['/family-media', '/family-media/**'],
       robots: [{ userAgent: '*', disallow: '/media/' }]
     })
   ]

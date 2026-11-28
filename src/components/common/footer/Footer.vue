@@ -75,6 +75,7 @@ const linkGroups: { title: string; links: { label: string; to: string }[] }[] = 
     title: 'Family',
     links: [
       ...tripSlugs.map((slug) => ({ label: trips[slug].title, to: tripPath(slug) })),
+      { label: 'Family Media', to: '/family-media' },
       { label: "Michal's Cookbook", to: '/' + CookbookRoute },
       { label: "Mom's Vegetables", to: '/' + VegetavailableRoute }
     ]
