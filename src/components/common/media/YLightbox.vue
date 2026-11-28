@@ -15,6 +15,27 @@
         <div class="flex items-center gap-4">
           <slot name="actions" :item="items[index]" :index />
           <button
+            v-if="items.length > 1"
+            type="button"
+            :aria-label="isPlaying ? 'Pause slideshow' : 'Play slideshow'"
+            :aria-pressed="isPlaying"
+            class="w-9 h-9 flex items-center justify-center rounded-full bg-black/40 hover:bg-black/70 transition-colors"
+            @click="isPlaying = !isPlaying"
+          >
+            <svg
+              v-if="isPlaying"
+              viewBox="0 0 24 24"
+              class="w-5 h-5"
+              fill="currentColor"
+              aria-hidden="true"
+            >
+              <path d="M7 5h4v14H7zM15 5h4v14h-4z" />
+            </svg>
+            <svg v-else viewBox="0 0 24 24" class="w-5 h-5" fill="currentColor" aria-hidden="true">
+              <path d="M8 5v14l11-7z" />
+            </svg>
+          </button>
+          <button
             ref="closeButton"
             type="button"
             aria-label="Close"
@@ -25,15 +46,33 @@
           </button>
         </div>
       </div>
+      <p
+        v-if="autoplayMessage"
+        class="absolute inset-x-4 top-14 z-10 mx-auto w-fit rounded bg-black/70 px-3 py-2 text-sm"
+        role="status"
+        aria-live="polite"
+      >
+        {{ autoplayMessage }}
+      </p>
       <YCarousel
         height="100%"
         :items
         :modelValue="index"
         :renderWindow="1"
+        :transition="1000"
         @update:modelValue="index = $event"
       >
         <template #slide="{ item, isActive }">
-          <YMediaItem :item variant="full" :active="isActive" />
+          <YMediaItem
+            :item
+            variant="full"
+            :active="isActive"
+            :autoplay="isPlaying && item.type === 'video'"
+            @ended="advanceAfterVideo"
+            @autoplay-blocked="
+              autoplayMessage = 'Video autoplay was blocked. Use the video controls to play it.'
+            "
+          />
         </template>
         <template #navigation="{ prev, next }">
           <button
@@ -77,7 +116,7 @@
 </template>
 
 <script setup lang="ts">
-import { nextTick, onUnmounted, useTemplateRef, watch } from 'vue'
+import { nextTick, onUnmounted, ref, useTemplateRef, watch } from 'vue'
 import { useEventListener } from '@vueuse/core'
 import { useFreezeScroll } from '/@/composables/useFreezeScroll'
 import type { MediaItem } from '/@/types/media'
@@ -88,6 +127,8 @@ const props = defineProps<{
 
 // Index of the open item, or null when closed
 const index = defineModel<number | null>({ required: true })
+const isPlaying = ref(false)
+const autoplayMessage = ref('')
 
 const dialog = useTemplateRef<HTMLDivElement>('dialog')
 const closeButton = useTemplateRef<HTMLButtonElement>('closeButton')
@@ -98,6 +139,8 @@ watch(
   () => index.value !== null,
   async (open) => {
     if (!open) {
+      isPlaying.value = false
+      autoplayMessage.value = ''
       unfreezeScroll()
       opener?.focus()
       return
@@ -106,6 +149,33 @@ watch(
     freezeScroll()
     await nextTick()
     closeButton.value?.focus()
+  }
+)
+
+const currentItem = () => (index.value === null ? undefined : props.items[index.value])
+const advance = () => {
+  if (index.value !== null && props.items.length > 1) {
+    index.value = (index.value + 1) % props.items.length
+  }
+}
+const advanceAfterVideo = () => {
+  if (isPlaying.value) advance()
+}
+
+watch([index, isPlaying], () => (autoplayMessage.value = ''))
+
+watch(
+  [isPlaying, index, () => props.items.length],
+  ([playing, currentIndex, itemCount], _, onCleanup) => {
+    if (!playing || currentIndex === null || itemCount < 2) {
+      if (itemCount < 2) isPlaying.value = false
+      return
+    }
+
+    if (currentItem()?.type === 'video') return
+
+    const timeout = window.setTimeout(advance, 5000)
+    onCleanup(() => window.clearTimeout(timeout))
   }
 )
 

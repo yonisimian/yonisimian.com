@@ -26,7 +26,9 @@
   <div
     v-else
     class="relative w-full h-full"
-    :style="item.width && item.height ? { aspectRatio: `${item.width} / ${item.height}` } : undefined"
+    :style="
+      item.width && item.height ? { aspectRatio: `${item.width} / ${item.height}` } : undefined
+    "
   >
     <!-- The grid already loaded the thumb, so it shows instantly while the full image loads -->
     <img
@@ -50,11 +52,13 @@
       :poster="item.poster"
       :aria-label="item.alt"
       :tabindex="active ? undefined : -1"
+      :autoplay="active && autoplay"
       controls
       playsinline
       preload="metadata"
       class="relative w-full h-full object-contain"
       @loadeddata="loaded = true"
+      @ended="emit('ended')"
     />
   </div>
 </template>
@@ -68,9 +72,14 @@ const props = withDefaults(
     item: MediaItem
     variant: 'thumb' | 'full'
     active?: boolean // full variant: videos pause when it turns false
+    autoplay?: boolean
   }>(),
   { active: true }
 )
+const emit = defineEmits<{
+  ended: []
+  autoplayBlocked: []
+}>()
 
 const loaded = ref(false)
 watch(
@@ -80,7 +89,17 @@ watch(
 
 const video = useTemplateRef<HTMLVideoElement>('video')
 watch(
-  () => props.active,
-  (active) => !active && video.value?.pause()
+  () => [props.active, props.autoplay] as const,
+  ([active, autoplay]) => {
+    if (!active || !autoplay) {
+      video.value?.pause()
+      return
+    }
+
+    video.value?.play().catch(() => {
+      if (props.active && props.autoplay) emit('autoplayBlocked')
+    })
+  },
+  { immediate: true, flush: 'post' }
 )
 </script>
