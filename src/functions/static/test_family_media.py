@@ -6,7 +6,7 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from PIL import Image
+from PIL import Image, ImageCms
 
 from src.functions.static.family_media import (
     build_album_index_entry,
@@ -35,6 +35,19 @@ class FamilyMediaTests(unittest.TestCase):
             with Image.open(original) as cleaned:
                 self.assertEqual(cleaned.getexif(), {})
 
+    def test_processing_keeps_colour_profiles(self) -> None:
+        with tempfile.TemporaryDirectory() as temp_dir:
+            root = Path(temp_dir)
+            source = root / "photo.jpg"
+            icc = ImageCms.ImageCmsProfile(ImageCms.createProfile("sRGB")).tobytes()
+            Image.new("RGB", (40, 20), "red").save(source, icc_profile=icc)
+
+            item = make_image_item(source, root / "album", None)
+
+            for name in ("thumb", "display", "original"):
+                with Image.open(root / "album" / item["variants"][name]["url"]) as output:
+                    self.assertEqual(output.info.get("icc_profile"), icc, name)
+
     def test_manifest_includes_web_photo_dimensions(self) -> None:
         with tempfile.TemporaryDirectory() as temp_dir:
             album_dir = Path(temp_dir)
@@ -42,10 +55,12 @@ class FamilyMediaTests(unittest.TestCase):
             (album_dir / "web").mkdir()
             Image.new("RGB", (20, 30), "blue").save(album_dir / "thumbs/photo.webp", "WEBP")
             Image.new("RGB", (200, 300), "blue").save(album_dir / "web/photo.webp", "WEBP")
+            (album_dir / "test-album.zip").write_bytes(b"zip")
             manifest = manifest_from_processed(
                 album_dir, "test-album", "Test album", "2015-06-05", None
             )
 
+            self.assertEqual(manifest["archive"], {"url": "test-album.zip", "bytes": 3})
             self.assertEqual(manifest["count"], 1)
             self.assertEqual(manifest["items"][0]["type"], "photo")
             self.assertEqual(
@@ -67,8 +82,8 @@ class FamilyMediaTests(unittest.TestCase):
                 "#!/usr/bin/env python3\n"
                 "import json, os, sys\n"
                 "config = sys.argv[sys.argv.index('--config') + 1]\n"
-                "json.dump({'args': sys.argv[1:], 'config': open(config).read()}, "
-                "open(os.environ['RCLONE_CAPTURE'], 'w'))\n",
+                "with open(os.environ['RCLONE_CAPTURE'], 'a') as capture:\n"
+                "    capture.write(json.dumps({'args': sys.argv[1:], 'config': open(config).read()}) + '\\n')\n",
                 encoding="utf-8",
             )
             rclone.chmod(0o755)
@@ -92,11 +107,15 @@ class FamilyMediaTests(unittest.TestCase):
                     )
                 )
 
-            result = json.loads(capture.read_text(encoding="utf-8"))
-            self.assertIn("--dry-run", result["args"])
-            self.assertIn("family-media:family-media/album", result["args"])
-            self.assertNotIn("test-secret", " ".join(result["args"]))
-            self.assertIn("secret_access_key = test-secret", result["config"])
+            calls = [json.loads(line) for line in capture.read_text(encoding="utf-8").splitlines()]
+            self.assertEqual(len(calls), 2)
+            for call in calls:
+                self.assertIn("--dry-run", call["args"])
+                self.assertIn("family-media:family-media/album", call["args"])
+                self.assertNotIn("test-secret", " ".join(call["args"]))
+                self.assertIn("secret_access_key = test-secret", call["config"])
+            self.assertNotIn("Content-Disposition: attachment", calls[0]["args"])
+            self.assertIn("Content-Disposition: attachment", calls[1]["args"])
 
     def test_album_dates_must_be_valid_iso_dates(self) -> None:
         self.assertEqual(validate_album_date("2015-06-05"), "2015-06-05")

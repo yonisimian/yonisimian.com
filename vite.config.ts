@@ -35,6 +35,14 @@ export default defineConfig({
       hostname: 'https://yonisimian.com',
       exclude: ['/family-media', '/family-media/**'],
       robots: [{ userAgent: '*', disallow: '/media/' }]
-    })
+    }),
+    {
+      name: 'require-family-media-host',
+      apply: 'build',
+      configResolved({ env }) {
+        if (!env.VITE_FAMILY_MEDIA_BASE_URL)
+          throw new Error('VITE_FAMILY_MEDIA_BASE_URL must be set for production builds')
+      }
+    }
   ]
 })

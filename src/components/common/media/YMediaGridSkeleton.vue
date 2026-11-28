@@ -10,8 +10,5 @@
 const ratios = [
   1.5, 0.75, 1.33, 1, 1.78, 0.66, 1.5, 1.33, 0.75, 1.5, 1, 1.78, 0.75, 1.33, 1.5, 0.66
 ]
-const placeholders = ratios.map((ratio) => ({
-  width: ratio >= 1 ? 100 : 75,
-  height: ratio >= 1 ? 100 / ratio : 100
-}))
+const placeholders = ratios.map((ratio) => ({ width: ratio, height: 1 }))
 </script>

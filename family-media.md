@@ -102,7 +102,7 @@ Use `manifest` to describe an already-processed `thumbs/` plus `web/` or `displa
 `index` to build `albums.json` from an albums directory:
 
 ```sh
-pnpm family-media manifest --album-dir crete2015compressed \
+pnpm family-media manifest --album-dir /path/to/family-media-work/crete2015 \
   --album-id crete2015 --title "Crete 2015"
 pnpm family-media index --albums-root /path/to/family-media-work
 ```

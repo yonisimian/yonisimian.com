@@ -12,5 +12,4 @@ rendercv_output/
 .venv/
 __pycache__/
 *.py[cod]
-/crete2015compressed/
 /family-media-work/

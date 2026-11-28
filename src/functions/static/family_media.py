@@ -36,6 +36,7 @@ THUMB_SIZE = (400, 400)
 DISPLAY_LONG_EDGE = 2048
 VIDEO_LONG_EDGE = 1920
 PIPELINE_VERSION = 1
+ALBUM_ID_PATTERN = r"[a-z0-9][a-z0-9-]*"
 
 
 def fail(message: str) -> NoReturn:
@@ -126,10 +127,16 @@ def video_taken_at(value: str | None) -> str | None:
         return None
 
 
+# Pillow drops colour profiles unless passed explicitly; Display P3 photos would look dull
+def icc_options(image: Image.Image) -> dict[str, Any]:
+    icc_profile = image.info.get("icc_profile")
+    return {"icc_profile": icc_profile} if icc_profile else {}
+
+
 def save_webp(image: Image.Image, target: Path, size: tuple[int, int], quality: int) -> None:
     rendered = image.copy()
     rendered.thumbnail(size, Image.Resampling.LANCZOS)
-    rendered.save(target, "WEBP", quality=quality, method=6)
+    rendered.save(target, "WEBP", quality=quality, method=6, **icc_options(image))
 
 
 def clean_original_image(image: Image.Image, target: Path, suffix: str) -> None:
@@ -144,7 +151,7 @@ def clean_original_image(image: Image.Image, target: Path, suffix: str) -> None:
         options = {"optimize": True}
     else:
         options = {"quality": 95, "method": 6}
-    clean.save(target, image_format, **options)
+    clean.save(target, image_format, **options, **icc_options(image))
 
 
 def make_image_item(
@@ -380,6 +387,8 @@ def manifest_from_processed(
             item["place"] = place
         items.append(item)
 
+    archive = album_dir / f"{album_id}.zip"
+
     known_ids = {Path(item["variants"]["thumb"]["url"]).stem for item in items}
     dangling = sorted(
         path.name for path in thumb_dir.glob("*.webp") if path.stem not in known_ids
@@ -402,6 +411,8 @@ def manifest_from_processed(
         result["date"] = date
     if place:
         result["place"] = place
+    if archive.is_file():
+        result["archive"] = variant(album_dir, archive)
     return result
 
 
@@ -461,13 +472,14 @@ def command_process(args: argparse.Namespace) -> None:
             manifest["date"] = args.date
         if args.place:
             manifest["place"] = args.place
-        write_json(staging_dir / "manifest.json", manifest)
         if args.zip:
             archive = staging_dir / f"{args.album_id}.zip"
             with zipfile.ZipFile(archive, "w", compression=zipfile.ZIP_STORED) as zipped:
                 for path in sorted((staging_dir / "original").iterdir()):
                     if path.is_file():
                         zipped.write(path, path.name)
+            manifest["archive"] = variant(staging_dir, archive)
+        write_json(staging_dir / "manifest.json", manifest)
         os.replace(staging_dir, album_dir)
     if args.zip:
         print(f"Wrote store-only archive {album_dir / f'{args.album_id}.zip'}")
@@ -551,15 +563,23 @@ def command_sync(args: argparse.Namespace) -> None:
             print("WARNING: prune mode deletes remote files absent from the local album.")
         if source:
             mode = "sync" if args.prune else "copy"
-            command = base_command + [
-                mode,
-                str(source),
-                f"family-media:{os.environ['R2_BUCKET']}/{source.name}",
-                "--progress",
+            # Cross-origin links ignore `download`, so downloads need the header to save instead of open
+            downloads = ["--include", "/original/**", "--include", f"/{source.name}.zip"]
+            passes = [
+                ["--exclude", "/original/**", "--exclude", f"/{source.name}.zip"],
+                [*downloads, "--header-upload", "Content-Disposition: attachment"],
             ]
-            if not args.execute:
-                command.append("--dry-run")
-            subprocess.run(command, check=True)
+            for filters in passes:
+                command = base_command + [
+                    mode,
+                    str(source),
+                    f"family-media:{os.environ['R2_BUCKET']}/{source.name}",
+                    *filters,
+                    "--progress",
+                ]
+                if not args.execute:
+                    command.append("--dry-run")
+                subprocess.run(command, check=True)
         if index:
             command = base_command + [
                 "copyto",
@@ -608,7 +628,7 @@ def build_parser() -> argparse.ArgumentParser:
 
 
 def validate_album_id(value: str) -> str:
-    if not re.fullmatch(r"[a-z0-9][a-z0-9-]*", value):
+    if not re.fullmatch(ALBUM_ID_PATTERN, value):
         raise argparse.ArgumentTypeError("album ID must contain lowercase letters, digits, or hyphens")
     return value
 
@@ -636,7 +656,7 @@ def build_album_index_entry(manifest_path: Path, manifest: Any) -> dict[str, Any
     title = manifest["title"]
     cover = manifest["cover"]
     count = manifest["count"]
-    if not isinstance(album_id, str) or not re.fullmatch(r"[a-z0-9][a-z0-9-]*", album_id):
+    if not isinstance(album_id, str) or not re.fullmatch(ALBUM_ID_PATTERN, album_id):
         fail(f"{manifest_path}: id must contain lowercase letters, digits, or hyphens")
     if album_id != manifest_path.parent.name:
         fail(f"{manifest_path}: id {album_id!r} does not match album directory")

@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import {
   albumCoverUrl,
   parseFamilyMediaAlbumIndex,
@@ -6,6 +6,8 @@ import {
   toMediaItems
 } from '/@/functions/familyMedia'
 import { familyMediaUrl } from '/@/functions/media'
+
+vi.stubEnv('VITE_FAMILY_MEDIA_BASE_URL', 'https://media.test')
 
 const manifest = {
   version: 1,
@@ -84,5 +86,11 @@ describe('family media manifests', () => {
     expect(albumCoverUrl(index.albums[0])).toBe(
       familyMediaUrl('crete2015compressed/thumbs/photo.webp')
     )
+  })
+
+  it('refuses to build URLs without a configured media host', () => {
+    vi.stubEnv('VITE_FAMILY_MEDIA_BASE_URL', '')
+    expect(() => familyMediaUrl('albums.json')).toThrow('VITE_FAMILY_MEDIA_BASE_URL is not set')
+    vi.stubEnv('VITE_FAMILY_MEDIA_BASE_URL', 'https://media.test')
   })
 })

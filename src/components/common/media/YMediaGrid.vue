@@ -10,7 +10,9 @@
         v-for="index in row.end - row.start"
         :key="row.start + index - 1"
         class="flex-none h-full"
-        :style="{ width: `${(items[row.start + index - 1].width / items[row.start + index - 1].height) * row.height}px` }"
+        :style="{
+          width: `${(items[row.start + index - 1].width / items[row.start + index - 1].height) * row.height}px`
+        }"
       >
         <slot :item="items[row.start + index - 1]" :index="row.start + index - 1" />
       </div>

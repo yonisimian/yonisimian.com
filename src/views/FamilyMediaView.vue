@@ -12,7 +12,7 @@
       </p>
       <a
         v-if="album?.archive"
-        :href="albumAssetUrl(album.id, album.archive.url)"
+        :href="familyMediaUrl(album.id, album.archive.url)"
         :download="`${album.id}.zip`"
         class="w-fit underline underline-offset-4"
       >
@@ -74,7 +74,7 @@
         </YMediaGrid>
       </article>
       <YLightbox v-model="openIndex" :items="mediaItems">
-        <template #actions="{ item, index }">
+        <template #actions="{ index }">
           <a
             v-if="originalUrl(index)"
             :href="originalUrl(index)"
@@ -85,7 +85,6 @@
           >
             Original
           </a>
-          <span v-else class="sr-only">{{ item.alt }}</span>
         </template>
       </YLightbox>
     </template>
@@ -97,8 +96,8 @@ import { computed, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { useSeoMeta } from '@unhead/vue'
 import {
-  albumAssetUrl,
   albumCoverUrl,
+  isAlbumId,
   parseFamilyMediaAlbumIndex,
   parseFamilyMediaManifest,
   toMediaItems
@@ -120,7 +119,7 @@ const mediaItems = computed(() => (album.value ? toMediaItems(album.value) : [])
 const originalUrl = (index: number): string | undefined => {
   const currentAlbum = album.value
   const original = currentAlbum?.items[index]?.variants.original
-  return currentAlbum && original ? albumAssetUrl(currentAlbum.id, original.url) : undefined
+  return currentAlbum && original ? familyMediaUrl(currentAlbum.id, original.url) : undefined
 }
 
 useSeoMeta({
@@ -142,7 +141,7 @@ watch(
 
     try {
       if (id) {
-        if (!/^[a-z0-9][a-z0-9-]*$/.test(id)) {
+        if (!isAlbumId(id)) {
           throw new Error('Album ID is invalid.')
         }
         const response = await fetch(familyMediaUrl(id, 'manifest.json'), {

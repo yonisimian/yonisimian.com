@@ -6,6 +6,8 @@ import type {
 } from '/@/types/familyMedia'
 import type { MediaItem } from '/@/types/media'
 
+export const isAlbumId = (value: string): boolean => /^[a-z0-9][a-z0-9-]*$/.test(value)
+
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null
 
@@ -48,7 +50,7 @@ const isItem = (value: unknown): value is FamilyMediaAlbumManifest['items'][numb
 const isAlbumSummary = (value: unknown): value is FamilyMediaAlbumIndex['albums'][number] =>
   isRecord(value) &&
   typeof value.id === 'string' &&
-  /^[a-z0-9][a-z0-9-]*$/.test(value.id) &&
+  isAlbumId(value.id) &&
   typeof value.title === 'string' &&
   value.title.trim().length > 0 &&
   isRelativeAssetPath(value.cover) &&
@@ -64,7 +66,7 @@ export const parseFamilyMediaManifest = (
   if (
     !isRecord(value) ||
     value.version !== 1 ||
-    !/^[a-z0-9][a-z0-9-]*$/.test(expectedAlbumId) ||
+    !isAlbumId(expectedAlbumId) ||
     value.id !== expectedAlbumId ||
     typeof value.title !== 'string' ||
     value.title.trim().length === 0 ||
@@ -121,9 +123,6 @@ export const toMediaItems = (album: FamilyMediaAlbumManifest): MediaItem[] =>
           alt: item.caption || album.title
         }
   })
-
-export const albumAssetUrl = (albumId: string, relativePath: string): string =>
-  familyMediaUrl(albumId, relativePath)
 
 export const albumCoverUrl = (album: Omit<FamilyMediaAlbum, 'items' | 'place'>): string =>
   familyMediaUrl(album.cover)

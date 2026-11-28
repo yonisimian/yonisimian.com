@@ -22,12 +22,8 @@ const jpegDimensions = (path: string): [width: number, height: number] => {
       if (exif.toString('ascii', 0, 6) === 'Exif\0\0') {
         const tiff = exif.subarray(6)
         const littleEndian = tiff.toString('ascii', 0, 2) === 'II'
-        const ifdOffset = littleEndian
-          ? tiff.readUInt32LE(4)
-          : tiff.readUInt32BE(4)
-        const entries = littleEndian
-          ? tiff.readUInt16LE(ifdOffset)
-          : tiff.readUInt16BE(ifdOffset)
+        const ifdOffset = littleEndian ? tiff.readUInt32LE(4) : tiff.readUInt32BE(4)
+        const entries = littleEndian ? tiff.readUInt16LE(ifdOffset) : tiff.readUInt16BE(ifdOffset)
         for (let i = 0; i < entries; i++) {
           const entry = ifdOffset + 2 + i * 12
           const tag = littleEndian ? tiff.readUInt16LE(entry) : tiff.readUInt16BE(entry)
@@ -56,7 +52,17 @@ const jpegDimensions = (path: string): [width: number, height: number] => {
 const videoDimensions = (path: string): [width: number, height: number] => {
   const result = spawnSync(
     'ffprobe',
-    ['-v', 'error', '-select_streams', 'v:0', '-show_entries', 'stream=width,height', '-of', 'json', path],
+    [
+      '-v',
+      'error',
+      '-select_streams',
+      'v:0',
+      '-show_entries',
+      'stream=width,height',
+      '-of',
+      'json',
+      path
+    ],
     { encoding: 'utf8' }
   )
   if (result.status !== 0) throw new Error(`${path}: ffprobe failed: ${result.stderr}`)

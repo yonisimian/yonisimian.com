@@ -1,9 +1,9 @@
-export interface FamilyMediaVariant {
+interface FamilyMediaVariant {
   url: string
   bytes: number
 }
 
-export interface FamilyMediaItem {
+interface FamilyMediaItem {
   id: string
   type: 'photo' | 'video'
   width: number
