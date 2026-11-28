@@ -40,4 +40,13 @@ describe('justifyRows', () => {
       { start: 1, end: 2, height: 100 }
     ])
   })
+
+  it('rejects invalid ratios and layout dimensions', () => {
+    expect(() => justifyRows([0, 1], 300, 100, 0)).toThrow(
+      'Media ratios must be finite positive numbers'
+    )
+    expect(() => justifyRows([1], 300, 0, 0)).toThrow(
+      'Target row height must be a finite positive number'
+    )
+  })
 })

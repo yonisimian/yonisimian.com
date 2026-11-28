@@ -1,23 +1,75 @@
 import { writeFileSync, readdirSync, readFileSync, existsSync } from 'fs'
 import { join } from 'path'
+import { spawnSync } from 'child_process'
 import { CompiletimeTrip, Continent, Country, CompiletimeStep } from '../../../../src/types/trip'
 import { dirNameToName, encodeStepMedia } from './utils'
 
-// Reads the dimensions from a lossy (VP8) WebP header, which is what generateThumbnails.py writes
-const webpRatio = (path: string): number => {
-  const header = readFileSync(path).subarray(0, 30)
-  if (header.toString('ascii', 8, 16) !== 'WEBPVP8 ') throw new Error(`${path}: not a lossy WebP`)
-  const width = header.readUInt16LE(26) & 0x3fff
-  const height = header.readUInt16LE(28) & 0x3fff
-  return Math.round((width / height) * 1000) / 1000
+const jpegDimensions = (path: string): [width: number, height: number] => {
+  const data = readFileSync(path)
+  let width = 0
+  let height = 0
+  let orientation = 1
+
+  for (let offset = 2; offset < data.length - 9;) {
+    if (data[offset] !== 0xff) break
+    const marker = data[offset + 1]
+    if (marker === 0xda || marker === 0xd9) break
+    const length = data.readUInt16BE(offset + 2)
+    if (length < 2) break
+
+    if (marker === 0xe1) {
+      const exif = data.subarray(offset + 4, offset + 2 + length)
+      if (exif.toString('ascii', 0, 6) === 'Exif\0\0') {
+        const tiff = exif.subarray(6)
+        const littleEndian = tiff.toString('ascii', 0, 2) === 'II'
+        const ifdOffset = littleEndian
+          ? tiff.readUInt32LE(4)
+          : tiff.readUInt32BE(4)
+        const entries = littleEndian
+          ? tiff.readUInt16LE(ifdOffset)
+          : tiff.readUInt16BE(ifdOffset)
+        for (let i = 0; i < entries; i++) {
+          const entry = ifdOffset + 2 + i * 12
+          const tag = littleEndian ? tiff.readUInt16LE(entry) : tiff.readUInt16BE(entry)
+          if (tag !== 0x0112) continue
+          orientation = littleEndian ? tiff.readUInt16LE(entry + 8) : tiff.readUInt16BE(entry + 8)
+        }
+      }
+    }
+
+    if (
+      (marker >= 0xc0 && marker <= 0xc3) ||
+      (marker >= 0xc5 && marker <= 0xc7) ||
+      (marker >= 0xc9 && marker <= 0xcb) ||
+      (marker >= 0xcd && marker <= 0xcf)
+    ) {
+      height = data.readUInt16BE(offset + 5)
+      width = data.readUInt16BE(offset + 7)
+    }
+    offset += 2 + length
+  }
+
+  if (!width || !height) throw new Error(`${path}: could not read JPEG dimensions`)
+  return orientation >= 5 && orientation <= 8 ? [height, width] : [width, height]
 }
 
-// Thumbnails are EXIF-rotated, so their ratio matches what is displayed
-const mediaRatios = (media: string, stepMediaDir: string): number[] =>
-  [...media].map((type, index) =>
-    webpRatio(
-      join(stepMediaDir, type === 'p' ? `${index}.small.webp` : `${index}-thumb.small.webp`)
-    )
+const videoDimensions = (path: string): [width: number, height: number] => {
+  const result = spawnSync(
+    'ffprobe',
+    ['-v', 'error', '-select_streams', 'v:0', '-show_entries', 'stream=width,height', '-of', 'json', path],
+    { encoding: 'utf8' }
+  )
+  if (result.status !== 0) throw new Error(`${path}: ffprobe failed: ${result.stderr}`)
+  const stream = JSON.parse(result.stdout).streams?.[0]
+  if (!stream?.width || !stream?.height) throw new Error(`${path}: could not read video dimensions`)
+  return [stream.width, stream.height]
+}
+
+const mediaDimensions = (media: string, stepMediaDir: string) =>
+  [...media].map((type, index): [width: number, height: number] =>
+    type === 'p'
+      ? jpegDimensions(join(stepMediaDir, `${index}.jpg`))
+      : videoDimensions(join(stepMediaDir, `${index}-video.webm`))
   )
 
 const loadStepData = (step: CompiletimeStep, stepDir: string) => {
@@ -86,7 +138,7 @@ const generateTripMetadata = async (slug: string): Promise<CompiletimeTrip> => {
           date: '',
           degrees: '',
           media: '',
-          ratios: []
+          dimensions: []
         }
         country.steps.push(step)
         const stepDataDir = join(countryDataDir, stepDirName)
@@ -101,7 +153,7 @@ const generateTripMetadata = async (slug: string): Promise<CompiletimeTrip> => {
         )
         loadStepData(step, stepDataDir)
         step.media = encodeStepMedia(stepFiles)
-        step.ratios = mediaRatios(step.media, stepMediaDir)
+        step.dimensions = mediaDimensions(step.media, stepMediaDir)
       }
     }
   }

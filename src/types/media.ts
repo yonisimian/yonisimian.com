@@ -1,6 +1,7 @@
 interface BaseMediaItem {
   thumb: string // small image for grids
-  ratio: number // width / height
+  width: number
+  height: number
   alt: string
 }
 

@@ -64,6 +64,10 @@ defineSlots<{
 }>()
 
 const currentSlide = ref(props.modelValue)
+const clampSlide = (value: number) => {
+  if (props.items.length === 0) return 0
+  return Math.min(Math.max(Math.trunc(value), 0), props.items.length - 1)
+}
 const isDragging = ref(false)
 const justFinishedDragging = ref(false)
 const startX = ref(0)
@@ -198,13 +202,20 @@ const handleSlideClick = (e: Event) => {
 watch(
   () => props.modelValue,
   (newValue) => {
-    currentSlide.value = newValue
+    currentSlide.value = clampSlide(newValue)
   }
 )
 
 watch(currentSlide, (newValue) => {
   emit('update:modelValue', newValue)
 })
+
+watch(
+  () => props.items.length,
+  () => {
+    currentSlide.value = clampSlide(currentSlide.value)
+  }
+)
 </script>
 
 <style scoped>

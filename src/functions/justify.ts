@@ -14,6 +14,15 @@ export const justifyRows = (
 ): JustifiedRow[] => {
   const rows: JustifiedRow[] = []
   if (width <= 0) return rows
+  if (!ratios.every((ratio) => Number.isFinite(ratio) && ratio > 0)) {
+    throw new Error('Media ratios must be finite positive numbers')
+  }
+  if (!Number.isFinite(targetHeight) || targetHeight <= 0) {
+    throw new Error('Target row height must be a finite positive number')
+  }
+  if (!Number.isFinite(gap) || gap < 0) {
+    throw new Error('Grid gap must be a finite non-negative number')
+  }
   const heightOf = (sum: number, count: number) => (width - gap * (count - 1)) / sum
 
   let start = 0

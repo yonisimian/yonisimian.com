@@ -6,6 +6,7 @@
       class="fixed inset-0 z-50 bg-black/80 backdrop-blur-md text-light-900 select-none"
       role="dialog"
       aria-modal="true"
+      @click.self="index = null"
     >
       <div
         class="absolute inset-x-0 top-0 z-10 flex items-center justify-between px-4 py-2 text-sm bg-gradient-to-b from-black/60 to-transparent"

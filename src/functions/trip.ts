@@ -45,17 +45,27 @@ export const isImage = (media: MediaType): boolean => typeof media === 'string'
 export const smallThumbnail = (media: MediaType): string =>
   (typeof media === 'string' ? media : media.thumbnail).replace(/\.jpg$/, '.small.webp')
 
-export const toMediaItem = (media: MediaType, ratio: number, alt: string): MediaItem =>
-  typeof media === 'string'
-    ? { type: 'photo', src: media, thumb: smallThumbnail(media), ratio, alt }
+export const toMediaItem = (
+  media: MediaType,
+  width: number,
+  height: number,
+  alt: string
+): MediaItem => {
+  if (!Number.isFinite(width) || width <= 0 || !Number.isFinite(height) || height <= 0) {
+    throw new Error(`Invalid media dimensions: ${width}x${height}`)
+  }
+  return typeof media === 'string'
+    ? { type: 'photo', src: media, thumb: smallThumbnail(media), width, height, alt }
     : {
         type: 'video',
         src: media.video,
         poster: media.thumbnail,
         thumb: smallThumbnail(media),
-        ratio,
+        width,
+        height,
         alt
       }
+}
 
 const stepToIndex = (step: Step, steps: Step[]): number => {
   return steps.findIndex((s) => s.id === step.id)

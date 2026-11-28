@@ -10,7 +10,7 @@
         v-for="index in row.end - row.start"
         :key="row.start + index - 1"
         class="flex-none h-full"
-        :style="{ width: `${items[row.start + index - 1].ratio * row.height}px` }"
+        :style="{ width: `${(items[row.start + index - 1].width / items[row.start + index - 1].height) * row.height}px` }"
       >
         <slot :item="items[row.start + index - 1]" :index="row.start + index - 1" />
       </div>
@@ -18,7 +18,7 @@
   </div>
 </template>
 
-<script setup lang="ts" generic="T extends { ratio: number }">
+<script setup lang="ts" generic="T extends { width: number; height: number }">
 import { computed, useTemplateRef } from 'vue'
 import { useElementSize, useMediaQuery } from '@vueuse/core'
 import { justifyRows } from '/@/functions/justify'
@@ -41,7 +41,7 @@ const { width } = useElementSize(useTemplateRef<HTMLDivElement>('root'))
 
 const rows = computed(() =>
   justifyRows(
-    props.items.map((item) => item.ratio),
+    props.items.map((item) => item.width / item.height),
     width.value,
     props.targetRowHeight ?? (isWide.value ? 240 : 160),
     props.gap

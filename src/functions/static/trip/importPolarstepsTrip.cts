@@ -179,7 +179,7 @@ const main = async () => {
           ? String(Math.round(polarStep.weather_temperature))
           : '',
       media: '',
-      ratios: []
+      dimensions: []
     }
     country.steps.push(step)
 

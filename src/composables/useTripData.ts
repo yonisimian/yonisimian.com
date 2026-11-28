@@ -48,10 +48,10 @@ export const createTripData = (
   const continents = trip.continents
   const countries = continents.flatMap((continent) => continent.countries)
   const steps = countries.flatMap((country) => country.steps)
-  const unmeasured = steps.find((step) => step.ratios.length !== step.media.length)
+  const unmeasured = steps.find((step) => step.dimensions.length !== step.media.length)
   if (unmeasured)
     throw new Error(
-      `${config.slug}: step ${unmeasured.id} has no media ratios; run generate-local-trip`
+      `${config.slug}: step ${unmeasured.id} has no media dimensions; run generate-local-trip`
     )
   const coverMedia = steps.find((step) => step.id === cover.stepId)?.media[cover.slide]
   if (typeof coverMedia !== 'string')
@@ -69,7 +69,10 @@ export const createTripData = (
     steps,
     dates: steps.map((step) => step.date),
     allMedia: steps.flatMap((step) =>
-      step.media.map((media, i) => toMediaItem(media, step.ratios[i], step.name))
+      step.media.map((media, i) => {
+        const [width, height] = step.dimensions[i]
+        return toMediaItem(media, width, height, step.name)
+      })
     )
   }
 }

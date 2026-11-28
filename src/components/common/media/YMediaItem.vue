@@ -23,7 +23,11 @@
       </svg>
     </div>
   </div>
-  <div v-else class="relative w-full h-full">
+  <div
+    v-else
+    class="relative w-full h-full"
+    :style="item.width && item.height ? { aspectRatio: `${item.width} / ${item.height}` } : undefined"
+  >
     <!-- The grid already loaded the thumb, so it shows instantly while the full image loads -->
     <img
       :src="item.thumb"
