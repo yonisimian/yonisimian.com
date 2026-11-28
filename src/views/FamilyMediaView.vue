@@ -25,11 +25,11 @@
       <p>{{ error }}</p>
       <p v-if="albumId" class="text-sm opacity-70">
         Check that the album manifest is uploaded, the media host allows browser GET requests from
-        this site via CORS, and <code>VITE_MEDIA_BASE_URL</code> points to that host.
+        this site via CORS, and <code>VITE_FAMILY_MEDIA_BASE_URL</code> points to that host.
       </p>
       <p v-else class="text-sm opacity-70">
         Check that <code>albums.json</code> is uploaded, the media host allows browser GET requests
-        from this site via CORS, and <code>VITE_MEDIA_BASE_URL</code> points to that host.
+        from this site via CORS, and <code>VITE_FAMILY_MEDIA_BASE_URL</code> points to that host.
       </p>
     </div>
 
@@ -103,7 +103,7 @@ import {
   parseFamilyMediaManifest,
   toMediaItems
 } from '/@/functions/familyMedia'
-import { mediaUrl } from '/@/functions/media'
+import { familyMediaUrl } from '/@/functions/media'
 import type { FamilyMediaAlbumIndex, FamilyMediaAlbumManifest } from '/@/types/familyMedia'
 
 const route = useRoute()
@@ -145,13 +145,13 @@ watch(
         if (!/^[a-z0-9][a-z0-9-]*$/.test(id)) {
           throw new Error('Album ID is invalid.')
         }
-        const response = await fetch(mediaUrl(id, 'manifest.json'), {
+        const response = await fetch(familyMediaUrl(id, 'manifest.json'), {
           signal: controller.signal
         })
         if (!response.ok) throw new Error(`Album request failed (${response.status}).`)
         album.value = parseFamilyMediaManifest(await response.json(), id)
       } else {
-        const response = await fetch(mediaUrl('albums.json'), { signal: controller.signal })
+        const response = await fetch(familyMediaUrl('albums.json'), { signal: controller.signal })
         if (!response.ok) throw new Error(`Album list request failed (${response.status}).`)
         albums.value = parseFamilyMediaAlbumIndex(await response.json()).albums
       }

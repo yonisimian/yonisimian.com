@@ -1,4 +1,4 @@
-import { mediaUrl } from '/@/functions/media'
+import { familyMediaUrl } from '/@/functions/media'
 import type {
   FamilyMediaAlbum,
   FamilyMediaAlbumIndex,
@@ -100,8 +100,8 @@ export const parseFamilyMediaAlbumIndex = (value: unknown): FamilyMediaAlbumInde
 
 export const toMediaItems = (album: FamilyMediaAlbumManifest): MediaItem[] =>
   album.items.map((item) => {
-    const thumb = mediaUrl(album.id, item.variants.thumb.url)
-    const src = mediaUrl(album.id, item.variants.display.url)
+    const thumb = familyMediaUrl(album.id, item.variants.thumb.url)
+    const src = familyMediaUrl(album.id, item.variants.display.url)
     return item.type === 'photo'
       ? {
           type: 'photo',
@@ -123,7 +123,7 @@ export const toMediaItems = (album: FamilyMediaAlbumManifest): MediaItem[] =>
   })
 
 export const albumAssetUrl = (albumId: string, relativePath: string): string =>
-  mediaUrl(albumId, relativePath)
+  familyMediaUrl(albumId, relativePath)
 
 export const albumCoverUrl = (album: Omit<FamilyMediaAlbum, 'items' | 'place'>): string =>
-  mediaUrl(album.cover)
+  familyMediaUrl(album.cover)

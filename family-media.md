@@ -50,7 +50,7 @@
 
 - Originals and zips uploaded with `Content-Disposition: attachment` (cross-origin `download` attribute is ignored).
 - R2 CORS policy allowing GET from `yonisimian.com`.
-- Single `VITE_MEDIA_BASE_URL` env var + `mediaUrl()` helper; no hardcoded `/media/...` paths.
+- Separate `VITE_MEDIA_BASE_URL` for trip/site media and `VITE_FAMILY_MEDIA_BASE_URL` for family albums.
 - Netlify `[images] remote_images` entry if remote media goes through `/cdnimg/`.
 
 ### Pipeline & secrets
@@ -124,8 +124,9 @@ it does not persist R2 credentials in the repository or pass them on the command
 The site serves the album list at `/family-media` and an album at `/family-media/<album-id>`.
 The album page fetches its own `manifest.json`; the list page requires the generated root
 `albums.json`. Upload both files to the bucket along with each album's media. Set
-`VITE_MEDIA_BASE_URL=https://family-media.yonisimian.com` in local `.env` and the Netlify
-build environment. The browser needs R2 CORS configured to allow `GET` from
+`VITE_FAMILY_MEDIA_BASE_URL=https://family-media.yonisimian.com` in local `.env` and the Netlify
+build environment. Keep `VITE_MEDIA_BASE_URL=/media` until trip media is migrated in Phase E.
+The browser needs R2 CORS configured to allow `GET` from
 `https://yonisimian.com` and the local development origin.
 
 Gallery routes set `noindex,nofollow` and are excluded from the generated sitemap. Configure

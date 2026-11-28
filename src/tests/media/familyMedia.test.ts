@@ -5,7 +5,7 @@ import {
   parseFamilyMediaManifest,
   toMediaItems
 } from '/@/functions/familyMedia'
-import { mediaUrl } from '/@/functions/media'
+import { familyMediaUrl } from '/@/functions/media'
 
 const manifest = {
   version: 1,
@@ -36,8 +36,8 @@ describe('family media manifests', () => {
     expect(toMediaItems(album)).toEqual([
       {
         type: 'photo',
-        src: mediaUrl('crete2015compressed', 'web/photo.webp'),
-        thumb: mediaUrl('crete2015compressed', 'thumbs/photo.webp'),
+        src: familyMediaUrl('crete2015compressed', 'web/photo.webp'),
+        thumb: familyMediaUrl('crete2015compressed', 'thumbs/photo.webp'),
         width: 960,
         height: 1280,
         alt: 'Beach'
@@ -81,6 +81,8 @@ describe('family media manifests', () => {
       ]
     })
 
-    expect(albumCoverUrl(index.albums[0])).toBe(mediaUrl('crete2015compressed/thumbs/photo.webp'))
+    expect(albumCoverUrl(index.albums[0])).toBe(
+      familyMediaUrl('crete2015compressed/thumbs/photo.webp')
+    )
   })
 })
