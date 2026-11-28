@@ -14,7 +14,6 @@ interface FamilyMediaItem {
   variants: {
     thumb: FamilyMediaVariant
     display: FamilyMediaVariant
-    original?: FamilyMediaVariant
   }
 }
 
@@ -26,7 +25,6 @@ export interface FamilyMediaAlbum {
   cover: string // relative to the album folder
   count: number
   items: FamilyMediaItem[]
-  archive?: FamilyMediaVariant
 }
 
 export interface FamilyMediaAlbumManifest extends FamilyMediaAlbum {
@@ -37,5 +35,5 @@ export interface FamilyMediaAlbumManifest extends FamilyMediaAlbum {
 export interface FamilyMediaAlbumIndex {
   version: 1
   generatedAt: string
-  albums: Omit<FamilyMediaAlbum, 'items' | 'place' | 'archive'>[]
+  albums: Omit<FamilyMediaAlbum, 'items' | 'place'>[]
 }

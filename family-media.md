@@ -14,18 +14,18 @@
 
 ## Desired Architecture & UX
 
-1. **Albums + Lazy Masonry + On-Demand Downloads:**
+1. **Albums + Lazy Masonry + Lightbox:**
    - Group media into albums (e.g., by event/trip/year) with an optional "All / Latest" view.
    - Render a responsive masonry grid using compressed thumbnails/posters and `loading="lazy"` (plus precomputed dimensions in a manifest to prevent layout shift).
    - Open full-resolution photos or stream videos only inside a lightbox when clicked.
-   - Provide per-item original download and per-album download (prefer pre-built album `.zip` files over client-side or serverless on-the-fly zipping).
+   - No downloads: the albums are for viewing, and originals would multiply R2 storage.
 2. **Build / Sync Pipeline:**
-   - Add a repeatable script/workflow (local or CI) that takes source media outside the repo, generates thumbnails/video posters (and web-friendly video if needed), builds per-album `manifest.json` files (and optional `.zip` archives), and syncs assets to R2 via S3-compatible tooling (`rclone`, AWS CLI, or SDK).
+   - Add a repeatable script/workflow (local or CI) that takes source media outside the repo, generates thumbnails/video posters (and web-friendly video if needed), builds per-album `manifest.json` files, and syncs assets to R2 via S3-compatible tooling (`rclone`, AWS CLI, or SDK).
    - Remove the old in-repo photo bloat once migrated.
 
 ## Tasks
 
-1. Design the album data schema (`manifest.json` per album) and gallery UI (albums view, lazy-loaded masonry grid, lightbox, individual & album download actions).
+1. Design the album data schema (`manifest.json` per album) and gallery UI (albums view, lazy-loaded masonry grid, lightbox).
 2. Create an automated media-processing and R2 upload/sync script (with `.env.example` / secret handling and `.gitignore` rules so local media/secrets never enter Git).
 3. Update site config/env references to point media URLs to `https://family-media.yonisimian.com` and document the workflow for adding future albums.
 
@@ -34,22 +34,20 @@
 ### Privacy
 
 - **No auth.** Anyone with a link may view; `albums.json` is public. Cloudflare Access can be added on the subdomain later without URL changes.
-- **Strip all location/GPS metadata** from every served file, including downloadable originals. Add a coarse `place` field. Untouched originals stay local as the archive.
+- **Strip all location/GPS metadata** from every served file. Add a coarse `place` field. Untouched originals stay local as the archive.
 - **Keep out of search engines:** `X-Robots-Tag: noindex` on the media subdomain (Cloudflare Transform Rule), `noindex` meta on gallery routes, and exclude them from the sitemap.
 
 ### Data
 
 - Root `albums.json` index (id, title, date, cover, count) + per-album `manifest.json`.
 - Manifest item fields: `id`, `type`, `takenAt`, `width`/`height` (post-EXIF-rotation), per-variant URL + bytes, optional `blurhash`/dominant colour, optional `caption`. Manifest carries `version` + `generatedAt`.
-- Three image variants: `thumb` (480px tall, WebP), `display` (~2048px long edge, lightbox), `original` (download only).
-- Videos: H.264/AAC MP4 ~1080p with `+faststart` for streaming, ffmpeg-generated poster, original kept for download (stream copy with metadata removed). Convert HEIC input.
+- Two image variants: `thumb` (480px tall, WebP) and `display` (~2048px long edge, lightbox).
+- Videos: H.264/AAC MP4 ~1080p with `+faststart` for streaming, ffmpeg-generated poster. Convert HEIC input.
 - Items are ordered by capture time; byte-identical duplicates are skipped.
 - Content-hashed filenames with `Cache-Control: immutable`; manifests short TTL (~5 min).
-- Album `.zip`: store-only (`zip -0`), rebuilt only when album content hash changes, optional per album.
 
 ### Delivery
 
-- Originals and zips uploaded with `Content-Disposition: attachment` (cross-origin `download` attribute is ignored).
 - R2 CORS policy allowing GET from `yonisimian.com`.
 - Separate `VITE_MEDIA_BASE_URL` for trip/site media and `VITE_FAMILY_MEDIA_BASE_URL` for family albums.
 - Netlify `[images] remote_images` entry if remote media goes through `/cdnimg/`.
@@ -71,7 +69,7 @@
 - **A. Cleanup:** merge `TripView`/`IcelandTripView` and their data configs; replace hand-rolled `useAOS`/`useSizeObserver` with VueUse; make `YCarousel` generic (no `any[]`); add `mediaUrl()` + `VITE_MEDIA_BASE_URL`; resolve stale TODOs.
 - **B. Shared media primitives:** media item (image/video, variants, lazy, aspect-ratio placeholder), justified-rows grid, `YCarousel` lightbox mode; rebuild `TripMasonry` on them (+ skeleton).
 - **C. Family media pipeline:** processing script, manifests, upload checklist.
-- **D. Family gallery UI:** albums view, grid, lightbox, item/album downloads.
+- **D. Family gallery UI:** albums view, grid, lightbox.
 - **E. Trip media → R2, then history purge:** migrate `public/media/trips/`, update references, then `git filter-repo` + force-push (approved). The purge also replaces the Cloudflare account ID that was committed in `.env.example` (`R2_ENDPOINT`) with a placeholder, using `--replace-text`.
 
 ## Phase C Workflow
@@ -91,12 +89,10 @@ pnpm family-media process \
   --album-id crete-2015 \
   --title "Crete 2015" \
   --date 2015-06-05 \
-  --place Crete \
-  --zip
+  --place Crete
 ```
 
-The script writes sanitized downloadable originals, WebP thumbnails, display photos, H.264/AAC
-MP4s, `manifest.json`, and an optional store-only ZIP. Image EXIF is not copied to served image
+The script writes WebP thumbnails, display photos, H.264/AAC MP4s, and `manifest.json`. Image EXIF is not copied to served image
 variants; video outputs have container/stream metadata removed. Untouched inputs remain local.
 Use `manifest` to describe an already-processed `thumbs/` plus `web/` or `display/` folder, and
 `index` to build `albums.json` from an albums directory:
@@ -113,21 +109,19 @@ pnpm family-media index --albums-root /path/to/family-media-work
    bucket root so its files land under `<album-id>/`.
 2. Run `index` and upload `albums.json` last, so an album only appears once its files are in place.
 
-The dashboard rejects files over 300 MB; the script lists any such file so it can be uploaded
-another way or left out. Albums generated before the cover became album-relative (and before the
-`archive` entry) need `manifest`, `index`, and a re-upload of both JSON files.
+The dashboard rejects files over 300 MB and uploads of more than 100 files; the script warns
+about both.
 
 ### Cloudflare configuration
 
 Dashboard uploads cannot set per-object headers, so they come from response header transform
 rules on `family-media.yonisimian.com`:
 
-| Match                                                       | Header                                               |
-| ----------------------------------------------------------- | ---------------------------------------------------- |
-| All requests                                                | `X-Robots-Tag: noindex`                              |
-| Path matches `/*/original/*` or ends with `.zip`            | `Content-Disposition: attachment`                    |
-| Path matches `/*/thumbs/*`, `/*/display/*`, `/*/original/*` | `Cache-Control: public, max-age=31536000, immutable` |
-| Path ends with `.json` or `.zip`                            | `Cache-Control: public, max-age=300`                 |
+| Match                                        | Header                                               |
+| -------------------------------------------- | ---------------------------------------------------- |
+| All requests                                 | `X-Robots-Tag: noindex`                              |
+| Path matches `/*/thumbs/*` or `/*/display/*` | `Cache-Control: public, max-age=31536000, immutable` |
+| Path ends with `.json`                       | `Cache-Control: public, max-age=300`                 |
 
 The bucket's CORS policy must allow `GET` from `https://yonisimian.com` and the local
 development origin.
@@ -140,6 +134,4 @@ The album page fetches its own `manifest.json`; the list page requires the gener
 `.env` and the Netlify build environment; production builds fail without it. Keep
 `VITE_MEDIA_BASE_URL=/media` until trip media is migrated in Phase E.
 
-Gallery routes set `noindex,nofollow` and are excluded from the generated sitemap. Original and
-ZIP downloads rely on the `Content-Disposition` rule above, since browsers ignore the link's
-`download` attribute for a cross-origin URL.
+Gallery routes set `noindex,nofollow` and are excluded from the generated sitemap.

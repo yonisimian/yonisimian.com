@@ -16,7 +16,6 @@ import shlex
 import subprocess
 import sys
 import tempfile
-import zipfile
 from datetime import datetime, timezone
 from pathlib import Path, PurePosixPath
 from typing import Any, NoReturn
@@ -37,6 +36,7 @@ VIDEO_LONG_EDGE = 1920
 PIPELINE_VERSION = 1
 ALBUM_ID_PATTERN = r"[a-z0-9][a-z0-9-]*"
 DASHBOARD_UPLOAD_LIMIT = 300 * 1024 * 1024
+DASHBOARD_FILE_LIMIT = 100
 
 
 def fail(message: str) -> NoReturn:
@@ -148,21 +148,6 @@ def save_webp(image: Image.Image, target: Path, size: tuple[int, int], quality: 
     rendered.save(target, "WEBP", quality=quality, method=6, **icc_options(image))
 
 
-def clean_original_image(image: Image.Image, target: Path, suffix: str) -> None:
-    image_format = {".jpg": "JPEG", ".jpeg": "JPEG", ".png": "PNG", ".webp": "WEBP"}[suffix]
-    clean = image.copy()
-    options: dict[str, Any] = {}
-    if image_format == "JPEG":
-        if clean.mode not in ("RGB", "L"):
-            clean = clean.convert("RGB")
-        options = {"quality": 95, "optimize": True}
-    elif image_format == "PNG":
-        options = {"optimize": True}
-    else:
-        options = {"quality": 95, "method": 6}
-    clean.save(target, image_format, **options, **icc_options(image))
-
-
 def make_image_item(
     source: Path,
     album_dir: Path,
@@ -170,8 +155,6 @@ def make_image_item(
     item_id: str | None = None,
 ) -> dict[str, Any]:
     item_id = item_id or media_id(source)
-    suffix = source.suffix.lower()
-    original_suffix = ".jpg" if suffix in {".heic", ".heif"} else suffix
     with Image.open(source) as source_image:
         taken_at = image_taken_at(source_image)
         image = ImageOps.exif_transpose(source_image)
@@ -179,13 +162,10 @@ def make_image_item(
         if width <= 0 or height <= 0:
             fail(f"{source}: invalid image dimensions")
 
-        original_path = album_dir / "original" / f"{item_id}{original_suffix}"
         thumb_path = album_dir / "thumbs" / f"{item_id}.webp"
         display_path = album_dir / "display" / f"{item_id}.webp"
-        original_path.parent.mkdir(parents=True, exist_ok=True)
         thumb_path.parent.mkdir(parents=True, exist_ok=True)
         display_path.parent.mkdir(parents=True, exist_ok=True)
-        clean_original_image(image, original_path, original_suffix)
         save_webp(image, thumb_path, THUMB_SIZE, 78)
         save_webp(image, display_path, (DISPLAY_LONG_EDGE, DISPLAY_LONG_EDGE), 84)
 
@@ -197,7 +177,6 @@ def make_image_item(
         "variants": {
             "thumb": variant(album_dir, thumb_path),
             "display": variant(album_dir, display_path),
-            "original": variant(album_dir, original_path),
         },
     }
     if taken_at:
@@ -211,40 +190,11 @@ def make_video_item(
     source: Path, album_dir: Path, place: str | None, item_id: str | None = None
 ) -> dict[str, Any]:
     item_id = item_id or media_id(source)
-    suffix = source.suffix.lower()
-    original_path = album_dir / "original" / f"{item_id}{suffix}"
     display_path = album_dir / "display" / f"{item_id}.mp4"
     poster_path = album_dir / "thumbs" / f"{item_id}.webp"
-    original_path.parent.mkdir(parents=True, exist_ok=True)
     display_path.parent.mkdir(parents=True, exist_ok=True)
     poster_path.parent.mkdir(parents=True, exist_ok=True)
 
-    # Stream copy keeps the original quality (and HDR); dropping data tracks removes location tracks
-    run(
-        [
-            "ffmpeg",
-            "-hide_banner",
-            "-loglevel",
-            "error",
-            "-y",
-            "-i",
-            str(source),
-            "-map",
-            "0:v",
-            "-map",
-            "0:a?",
-            "-map_metadata",
-            "-1",
-            "-map_metadata:s",
-            "-1",
-            "-map_chapters",
-            "-1",
-            "-c",
-            "copy",
-            *(["-movflags", "+faststart"] if suffix in {".mp4", ".mov", ".m4v"} else []),
-            str(original_path),
-        ]
-    )
     scale = (
         f"scale='if(gte(iw,ih),min({VIDEO_LONG_EDGE},iw),-2)':"
         f"'if(gte(iw,ih),-2,min({VIDEO_LONG_EDGE},ih))'"
@@ -313,7 +263,6 @@ def make_video_item(
         "variants": {
             "thumb": variant(album_dir, poster_path),
             "display": variant(album_dir, display_path),
-            "original": variant(album_dir, original_path),
         },
     }
     # The display copy has its metadata stripped, so the capture time comes from the source
@@ -376,11 +325,6 @@ def manifest_from_processed(
             "thumb": variant(album_dir, thumbnail),
             "display": variant(album_dir, asset),
         }
-        original_dir = album_dir / "original"
-        if original_dir.is_dir():
-            originals = sorted(original_dir.glob(f"{item_id}.*"))
-            if originals:
-                variants["original"] = variant(album_dir, originals[0])
         item: dict[str, Any] = {
             "id": item_id,
             "type": item_type,
@@ -391,8 +335,6 @@ def manifest_from_processed(
         if place:
             item["place"] = place
         items.append(item)
-
-    archive = album_dir / f"{album_id}.zip"
 
     known_ids = {Path(item["variants"]["thumb"]["url"]).stem for item in items}
     dangling = sorted(
@@ -416,8 +358,6 @@ def manifest_from_processed(
         result["date"] = date
     if place:
         result["place"] = place
-    if archive.is_file():
-        result["archive"] = variant(album_dir, archive)
     return result
 
 
@@ -486,13 +426,6 @@ def command_process(args: argparse.Namespace) -> None:
             manifest["date"] = args.date
         if args.place:
             manifest["place"] = args.place
-        if args.zip:
-            archive = staging_dir / f"{args.album_id}.zip"
-            with zipfile.ZipFile(archive, "w", compression=zipfile.ZIP_STORED) as zipped:
-                for path in sorted((staging_dir / "original").iterdir()):
-                    if path.is_file():
-                        zipped.write(path, path.name)
-            manifest["archive"] = variant(staging_dir, archive)
         write_json(staging_dir / "manifest.json", manifest)
         os.replace(staging_dir, album_dir)
     print(f"Wrote {album_dir} ({len(items)} items)")
@@ -517,9 +450,12 @@ def print_album_upload_steps(album_dir: Path) -> None:
         f"  2. Run `pnpm family-media index --albums-root {album_dir.parent}` and upload albums.json last,\n"
         "     so the album only appears once its files are in place."
     )
-    too_large = [
-        path for path in album_dir.rglob("*") if path.is_file() and path.stat().st_size > DASHBOARD_UPLOAD_LIMIT
-    ]
+    files = [path for path in album_dir.rglob("*") if path.is_file()]
+    if len(files) > DASHBOARD_FILE_LIMIT:
+        print(
+            f"WARNING: {len(files)} files; the dashboard accepts at most {DASHBOARD_FILE_LIMIT} per upload."
+        )
+    too_large = [path for path in files if path.stat().st_size > DASHBOARD_UPLOAD_LIMIT]
     for path in too_large:
         print(
             f"WARNING: {path.relative_to(album_dir)} is over the dashboard's 300 MB limit; "
@@ -551,7 +487,6 @@ def build_parser() -> argparse.ArgumentParser:
     process.add_argument("--title", required=True)
     process.add_argument("--date", type=validate_album_date, help="Album date in YYYY-MM-DD format")
     process.add_argument("--place", help="Coarse location; never use precise GPS")
-    process.add_argument("--zip", action="store_true", help="Create a store-only ZIP of sanitized originals")
     process.set_defaults(func=command_process)
 
     manifest = commands.add_parser("manifest", help="Build a manifest from existing thumbs/ plus web/ or display/")

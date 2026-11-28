@@ -27,8 +27,7 @@ pnpm family-media process \
   --album-id crete-2015 \
   --title "Crete 2015" \
   --date 2015-06-05 \
-  --place Crete \
-  --zip
+  --place Crete
 ```
 
 - `--album-id` becomes the URL (`/family-media/crete-2015`): lowercase letters, digits and `-`.
@@ -36,19 +35,14 @@ pnpm family-media process \
 - Byte-identical files are skipped ("Skipping X: same content as Y"); items are ordered by
   capture time, undated ones last.
 - If `~/family-media-work/crete-2015` already exists the command refuses; delete it to redo.
+- Originals and the album ZIP are no longer produced. An album processed before that change
+  must be redone: delete `~/family-media-work/crete-2015` and re-run `process` (re-running
+  only `manifest` would lose capture-time ordering).
 
-## 3. Files over 300 MB
+## 3. Dashboard limits
 
-The dashboard rejects files over 300 MB, and the script lists any it finds. The album ZIP is
-the usual culprit. Drop it and rebuild the manifest (this removes the "Download all" button):
-
-```sh
-rm ~/family-media-work/crete-2015/crete-2015.zip
-pnpm family-media manifest --album-dir ~/family-media-work/crete-2015 \
-  --album-id crete-2015 --title "Crete 2015" --date 2015-06-05 --place Crete
-```
-
-A single video over 300 MB has to be left out of the source folder for now (then re-run
+The dashboard rejects files over 300 MB and uploads of more than 100 files; the script warns
+about both. A video over 300 MB has to be left out of the source folder for now (then re-run
 `process`).
 
 ## 4. Build the album list
@@ -59,7 +53,8 @@ pnpm family-media index --albums-root ~/family-media-work
 
 ## 5. Upload (Cloudflare dashboard → R2 → `family-media` → Objects)
 
-1. Delete any earlier test uploads (e.g. `crete2015compressed/`, an old `albums.json`).
+1. Delete any earlier uploads (e.g. `crete2015compressed/`, an old `crete-2015/` with its
+   `original/` folder and ZIP, an old `albums.json`).
 2. Drag the `crete-2015` folder into the bucket root, so files land under `crete-2015/…`.
 3. Upload `~/family-media-work/albums.json` last, so the album only appears once its files exist.
 
@@ -81,19 +76,17 @@ pnpm family-media index --albums-root ~/family-media-work
 **Response header transform rules** (yonisimian.com zone → Rules → Transform Rules →
 Modify Response Header). Each rule uses "Set static":
 
-| Rule        | Expression                                                                                                                                                                                | Header                                               |
-| ----------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------- |
-| No indexing | `http.host eq "family-media.yonisimian.com"`                                                                                                                                              | `X-Robots-Tag: noindex`                              |
-| Downloads   | `http.host eq "family-media.yonisimian.com" and (http.request.uri.path contains "/original/" or ends_with(http.request.uri.path, ".zip"))`                                                | `Content-Disposition: attachment`                    |
-| Long cache  | `http.host eq "family-media.yonisimian.com" and (http.request.uri.path contains "/thumbs/" or http.request.uri.path contains "/display/" or http.request.uri.path contains "/original/")` | `Cache-Control: public, max-age=31536000, immutable` |
-| Short cache | `http.host eq "family-media.yonisimian.com" and (ends_with(http.request.uri.path, ".json") or ends_with(http.request.uri.path, ".zip"))`                                                  | `Cache-Control: public, max-age=300`                 |
+| Rule        | Expression                                                                                                                                 | Header                                               |
+| ----------- | ------------------------------------------------------------------------------------------------------------------------------------------ | ---------------------------------------------------- |
+| No indexing | `http.host eq "family-media.yonisimian.com"`                                                                                               | `X-Robots-Tag: noindex`                              |
+| Long cache  | `http.host eq "family-media.yonisimian.com" and (http.request.uri.path contains "/thumbs/" or http.request.uri.path contains "/display/")` | `Cache-Control: public, max-age=31536000, immutable` |
+| Short cache | `http.host eq "family-media.yonisimian.com" and ends_with(http.request.uri.path, ".json")`                                                 | `Cache-Control: public, max-age=300`                 |
 
 If an updated `albums.json` doesn't show up, wait five minutes or purge it from the cache.
 
 ## 7. Check
 
-Open `https://yonisimian.com/family-media`, open the album, try a single download, "Download
-all", and the slideshow. A "Couldn't load… Retry" message usually means CORS isn't set; the
+Open `https://yonisimian.com/family-media`, open the album, and try the lightbox and slideshow. A "Couldn't load… Retry" message usually means CORS isn't set; the
 browser console has the details.
 
 ## Adding albums later

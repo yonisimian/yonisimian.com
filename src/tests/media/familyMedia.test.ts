@@ -2,7 +2,6 @@ import { describe, expect, it, vi } from 'vitest'
 import {
   albumCoverUrl,
   formatAlbumDate,
-  formatBytes,
   parseFamilyMediaAlbumIndex,
   parseFamilyMediaManifest,
   plural,
@@ -97,11 +96,8 @@ describe('family media manifests', () => {
 })
 
 describe('family media formatting', () => {
-  it('formats album dates, sizes and counts', () => {
+  it('formats album dates and counts', () => {
     expect(formatAlbumDate('2015-06-05')).toBe('5 June 2015')
-    expect(formatBytes(512)).toBe('512 B')
-    expect(formatBytes(323_000)).toBe('323 KB')
-    expect(formatBytes(1_234_000_000)).toBe('1.2 GB')
     expect([plural(1, 'photo'), plural(3, 'photo')]).toEqual(['1 photo', '3 photos'])
   })
 })

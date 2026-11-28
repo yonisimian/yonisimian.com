@@ -12,7 +12,6 @@
       >
         <span class="tabular-nums opacity-85">{{ index + 1 }} / {{ items.length }}</span>
         <div class="flex items-center gap-2">
-          <slot name="actions" :item="items[index]" :index :buttonClass="TOOLBAR_BUTTON" />
           <button
             v-if="items.length > 1"
             type="button"
@@ -98,10 +97,6 @@ import type { MediaItem } from '/@/types/media'
 
 const props = defineProps<{
   items: MediaItem[]
-}>()
-
-defineSlots<{
-  actions(props: { item: MediaItem | undefined; index: number; buttonClass: string }): unknown
 }>()
 
 const TOOLBAR_BUTTON =

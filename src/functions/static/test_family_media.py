@@ -30,8 +30,9 @@ class FamilyMediaTests(unittest.TestCase):
 
             self.assertEqual((item["width"], item["height"]), (20, 40))
             self.assertEqual(item["place"], "Crete")
-            original = root / "album" / item["variants"]["original"]["url"]
-            with Image.open(original) as cleaned:
+            self.assertEqual(set(item["variants"]), {"thumb", "display"})
+            display = root / "album" / item["variants"]["display"]["url"]
+            with Image.open(display) as cleaned:
                 self.assertEqual(cleaned.getexif(), {})
 
     def test_processing_keeps_colour_profiles(self) -> None:
@@ -43,7 +44,7 @@ class FamilyMediaTests(unittest.TestCase):
 
             item = make_image_item(source, root / "album", None)
 
-            for name in ("thumb", "display", "original"):
+            for name in ("thumb", "display"):
                 with Image.open(root / "album" / item["variants"][name]["url"]) as output:
                     self.assertEqual(output.info.get("icc_profile"), icc, name)
 
@@ -54,12 +55,10 @@ class FamilyMediaTests(unittest.TestCase):
             (album_dir / "web").mkdir()
             Image.new("RGB", (20, 30), "blue").save(album_dir / "thumbs/photo.webp", "WEBP")
             Image.new("RGB", (200, 300), "blue").save(album_dir / "web/photo.webp", "WEBP")
-            (album_dir / "test-album.zip").write_bytes(b"zip")
             manifest = manifest_from_processed(
                 album_dir, "test-album", "Test album", "2015-06-05", None
             )
 
-            self.assertEqual(manifest["archive"], {"url": "test-album.zip", "bytes": 3})
             self.assertEqual(manifest["count"], 1)
             self.assertEqual(manifest["items"][0]["type"], "photo")
             self.assertEqual(
@@ -90,7 +89,6 @@ class FamilyMediaTests(unittest.TestCase):
                     title="Album",
                     date=None,
                     place=None,
-                    zip=False,
                 )
             )
 

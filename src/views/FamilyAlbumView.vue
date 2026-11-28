@@ -8,21 +8,9 @@
         <span class="i-ph-caret-left-bold" aria-hidden="true" />
         All albums
       </RouterLink>
-      <div v-if="album" class="flex flex-wrap items-end justify-between gap-4">
-        <div class="flex flex-col gap-1">
-          <h1 class="text-3xl sm:text-4xl font-semibold tracking-tight">{{ album.title }}</h1>
-          <p class="text-sm opacity-60">{{ details }}</p>
-        </div>
-        <a
-          v-if="album.archive"
-          :href="familyMediaUrl(album.id, album.archive.url)"
-          :download="`${album.id}.zip`"
-          class="flex items-center gap-2 rounded-full border border-gray-500/40 px-4 py-2 text-sm hover:bg-gray-500/15 transition-colors"
-        >
-          <span class="i-ph-download-simple-bold" aria-hidden="true" />
-          Download all
-          <span class="opacity-60">{{ formatBytes(album.archive.bytes) }}</span>
-        </a>
+      <div v-if="album" class="flex flex-col gap-1">
+        <h1 class="text-3xl sm:text-4xl font-semibold tracking-tight">{{ album.title }}</h1>
+        <p class="text-sm opacity-60">{{ details }}</p>
       </div>
     </header>
 
@@ -48,22 +36,7 @@
             </template>
           </YMediaGrid>
         </article>
-        <YLightbox v-model="openIndex" :items="mediaItems">
-          <template #actions="{ index, buttonClass }">
-            <a
-              v-if="originalUrl(index)"
-              :href="originalUrl(index)"
-              :download="`${album.id}-${index + 1}`"
-              target="_blank"
-              rel="noopener noreferrer"
-              aria-label="Download original"
-              title="Download original"
-              :class="buttonClass"
-            >
-              <span class="i-ph-download-simple-bold" aria-hidden="true" />
-            </a>
-          </template>
-        </YLightbox>
+        <YLightbox v-model="openIndex" :items="mediaItems" />
       </template>
     </FamilyMediaStatus>
   </main>
@@ -79,7 +52,6 @@ import {
 } from '/@/composables/useFamilyMediaFetch'
 import {
   formatAlbumDate,
-  formatBytes,
   isAlbumId,
   parseFamilyMediaManifest,
   plural,
@@ -113,10 +85,6 @@ watch(
 )
 
 const mediaItems = computed(() => (album.value ? toMediaItems(album.value) : []))
-const originalUrl = (index: number): string | undefined => {
-  const original = album.value?.items[index]?.variants.original
-  return album.value && original ? familyMediaUrl(album.value.id, original.url) : undefined
-}
 
 const details = computed(() => {
   if (!album.value) return ''

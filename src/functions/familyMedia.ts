@@ -42,8 +42,7 @@ const isItem = (value: unknown): value is FamilyMediaAlbumManifest['items'][numb
     (value.place === undefined || typeof value.place === 'string') &&
     (value.caption === undefined || typeof value.caption === 'string') &&
     isVariant(value.variants.thumb) &&
-    isVariant(value.variants.display) &&
-    (value.variants.original === undefined || isVariant(value.variants.original))
+    isVariant(value.variants.display)
   )
 }
 
@@ -79,8 +78,7 @@ export const parseFamilyMediaManifest = (
     !Number.isInteger(value.count) ||
     value.count < 1 ||
     (value.date !== undefined && typeof value.date !== 'string') ||
-    (value.place !== undefined && typeof value.place !== 'string') ||
-    (value.archive !== undefined && !isVariant(value.archive))
+    (value.place !== undefined && typeof value.place !== 'string')
   ) {
     throw new Error('The album manifest is invalid or has an unsupported version.')
   }
@@ -137,9 +135,3 @@ export const formatAlbumDate = (date: string): string =>
     year: 'numeric',
     timeZone: 'UTC'
   })
-
-export const formatBytes = (bytes: number): string => {
-  const units = ['B', 'KB', 'MB', 'GB']
-  const exponent = Math.min(Math.floor(Math.log(Math.max(bytes, 1)) / Math.log(1000)), 3)
-  return `${(bytes / 1000 ** exponent).toFixed(exponent > 1 ? 1 : 0)} ${units[exponent]}`
-}
