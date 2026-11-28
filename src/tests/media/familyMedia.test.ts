@@ -68,7 +68,7 @@ describe('family media manifests', () => {
     ).toThrow()
   })
 
-  it('accepts generated album indexes with a null date and prefixes covers with album ID', () => {
+  it('accepts generated album indexes with a null date and resolves covers inside the album', () => {
     const index = parseFamilyMediaAlbumIndex({
       version: 1,
       generatedAt: '2026-11-20T00:00:00Z',
@@ -77,14 +77,14 @@ describe('family media manifests', () => {
           id: 'crete2015compressed',
           title: 'Crete 2015',
           date: null,
-          cover: 'crete2015compressed/thumbs/photo.webp',
+          cover: 'thumbs/photo.webp',
           count: 1
         }
       ]
     })
 
     expect(albumCoverUrl(index.albums[0])).toBe(
-      familyMediaUrl('crete2015compressed/thumbs/photo.webp')
+      familyMediaUrl('crete2015compressed', 'thumbs/photo.webp')
     )
   })
 

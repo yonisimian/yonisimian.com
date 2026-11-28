@@ -41,8 +41,9 @@
 
 - Root `albums.json` index (id, title, date, cover, count) + per-album `manifest.json`.
 - Manifest item fields: `id`, `type`, `takenAt`, `width`/`height` (post-EXIF-rotation), per-variant URL + bytes, optional `blurhash`/dominant colour, optional `caption`. Manifest carries `version` + `generatedAt`.
-- Three image variants: `thumb` (~400px, WebP/AVIF), `display` (~2048px long edge, lightbox), `original` (download only).
-- Videos: H.264/AAC MP4 ~1080p with `+faststart` for streaming, ffmpeg-generated poster, original kept for download. Convert HEIC input.
+- Three image variants: `thumb` (480px tall, WebP), `display` (~2048px long edge, lightbox), `original` (download only).
+- Videos: H.264/AAC MP4 ~1080p with `+faststart` for streaming, ffmpeg-generated poster, original kept for download (stream copy with metadata removed). Convert HEIC input.
+- Items are ordered by capture time; byte-identical duplicates are skipped.
 - Content-hashed filenames with `Cache-Control: immutable`; manifests short TTL (~5 min).
 - Album `.zip`: store-only (`zip -0`), rebuilt only when album content hash changes, optional per album.
 
@@ -56,8 +57,8 @@
 ### Pipeline & secrets
 
 - Python (reuse existing Pillow tooling in `src/functions/static/`).
-- `rclone copy` by default with `--dry-run`; prune/delete only behind an explicit flag. R2 is not a backup.
-- R2 API token scoped to the `family-media` bucket, Object Read & Write only. Secrets live outside the repo; `.env` git-ignored, `.env.example` committed.
+- The script only writes local files and prints what to upload where; uploads are done by hand in the Cloudflare dashboard. R2 is not a backup.
+- No R2 credentials are needed by the site or the script. `.env` is git-ignored, `.env.example` committed.
 
 ### UI
 
@@ -69,18 +70,17 @@
 
 - **A. Cleanup:** merge `TripView`/`IcelandTripView` and their data configs; replace hand-rolled `useAOS`/`useSizeObserver` with VueUse; make `YCarousel` generic (no `any[]`); add `mediaUrl()` + `VITE_MEDIA_BASE_URL`; resolve stale TODOs.
 - **B. Shared media primitives:** media item (image/video, variants, lazy, aspect-ratio placeholder), justified-rows grid, `YCarousel` lightbox mode; rebuild `TripMasonry` on them (+ skeleton).
-- **C. Family media pipeline:** processing + R2 sync script, manifests, `.env` handling.
+- **C. Family media pipeline:** processing script, manifests, upload checklist.
 - **D. Family gallery UI:** albums view, grid, lightbox, item/album downloads.
-- **E. Trip media → R2, then history purge:** migrate `public/media/trips/`, update references, then `git filter-repo` + force-push (approved).
+- **E. Trip media → R2, then history purge:** migrate `public/media/trips/`, update references, then `git filter-repo` + force-push (approved). The purge also replaces the Cloudflare account ID that was committed in `.env.example` (`R2_ENDPOINT`) with a placeholder, using `--replace-text`.
 
 ## Phase C Workflow
 
 The family-media pipeline is in `src/functions/static/family_media.py`; its tests are alongside
 it in `src/functions/static/test_family_media.py`. It requires Python 3, Pillow, and
 FFmpeg (`ffmpeg`/`ffprobe`). Install Python dependencies with
-`python3 -m pip install -r src/functions/static/requirements-family-media.txt` to enable HEIC conversion. Install an
-R2-scoped token in the ignored `.env` file using
-`.env.example` as a template. Keep untouched source media outside the repository.
+`python3 -m pip install -r src/functions/static/requirements-family-media.txt` to enable HEIC conversion.
+Keep untouched source media outside the repository.
 
 Process a source folder into a generated album directory outside the repository:
 
@@ -107,30 +107,39 @@ pnpm family-media manifest --album-dir /path/to/family-media-work/crete2015 \
 pnpm family-media index --albums-root /path/to/family-media-work
 ```
 
-R2 upload is a dry run unless `--execute` is passed. Pruning remote-only files requires both
-`--execute` and the explicit `--prune` flag; use this cautiously because R2 is not a backup:
+`process` and `manifest` print the upload steps when they finish:
 
-```sh
-pnpm family-media sync --album-dir /path/to/family-media-work/crete2015
-pnpm family-media sync --album-dir /path/to/family-media-work/crete2015 --execute
-pnpm family-media sync --albums-index /path/to/family-media-work/albums.json --execute
-```
+1. In the Cloudflare dashboard (R2 > `family-media` > Objects), drag the album folder into the
+   bucket root so its files land under `<album-id>/`.
+2. Run `index` and upload `albums.json` last, so an album only appears once its files are in place.
 
-The pipeline uses `rclone` with a temporary, permission-restricted config assembled from `.env`;
-it does not persist R2 credentials in the repository or pass them on the command line.
+The dashboard rejects files over 300 MB; the script lists any such file so it can be uploaded
+another way or left out. Albums generated before the cover became album-relative (and before the
+`archive` entry) need `manifest`, `index`, and a re-upload of both JSON files.
+
+### Cloudflare configuration
+
+Dashboard uploads cannot set per-object headers, so they come from response header transform
+rules on `family-media.yonisimian.com`:
+
+| Match                                                       | Header                                               |
+| ----------------------------------------------------------- | ---------------------------------------------------- |
+| All requests                                                | `X-Robots-Tag: noindex`                              |
+| Path matches `/*/original/*` or ends with `.zip`            | `Content-Disposition: attachment`                    |
+| Path matches `/*/thumbs/*`, `/*/display/*`, `/*/original/*` | `Cache-Control: public, max-age=31536000, immutable` |
+| Path ends with `.json` or `.zip`                            | `Cache-Control: public, max-age=300`                 |
+
+The bucket's CORS policy must allow `GET` from `https://yonisimian.com` and the local
+development origin.
 
 ## Phase D Gallery
 
 The site serves the album list at `/family-media` and an album at `/family-media/<album-id>`.
 The album page fetches its own `manifest.json`; the list page requires the generated root
-`albums.json`. Upload both files to the bucket along with each album's media. Set
-`VITE_FAMILY_MEDIA_BASE_URL=https://family-media.yonisimian.com` in local `.env` and the Netlify
-build environment. Keep `VITE_MEDIA_BASE_URL=/media` until trip media is migrated in Phase E.
-The browser needs R2 CORS configured to allow `GET` from
-`https://yonisimian.com` and the local development origin.
+`albums.json`. Set `VITE_FAMILY_MEDIA_BASE_URL=https://family-media.yonisimian.com` in local
+`.env` and the Netlify build environment; production builds fail without it. Keep
+`VITE_MEDIA_BASE_URL=/media` until trip media is migrated in Phase E.
 
-Gallery routes set `noindex,nofollow` and are excluded from the generated sitemap. Configure
-`X-Robots-Tag: noindex` on the media custom domain separately in Cloudflare. For original and
-ZIP links to download reliably across origins, configure their R2 response metadata with
-`Content-Disposition: attachment`; browsers may ignore the link's `download` attribute for a
-cross-origin URL.
+Gallery routes set `noindex,nofollow` and are excluded from the generated sitemap. Original and
+ZIP downloads rely on the `Content-Disposition` rule above, since browsers ignore the link's
+`download` attribute for a cross-origin URL.

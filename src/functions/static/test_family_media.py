@@ -1,16 +1,15 @@
 import argparse
 import json
-import os
+import shutil
 import tempfile
 import unittest
 from pathlib import Path
-from unittest.mock import patch
 
 from PIL import Image, ImageCms
 
 from src.functions.static.family_media import (
     build_album_index_entry,
-    command_sync,
+    command_process,
     make_image_item,
     manifest_from_processed,
     validate_album_date,
@@ -69,53 +68,39 @@ class FamilyMediaTests(unittest.TestCase):
             )
             self.assertEqual(manifest["items"][0]["variants"]["display"]["url"], "web/photo.webp")
 
-    def test_sync_defaults_to_dry_run_and_keeps_credentials_out_of_args(self) -> None:
+    def test_process_skips_duplicates_and_orders_by_capture_time(self) -> None:
         with tempfile.TemporaryDirectory() as temp_dir:
             root = Path(temp_dir)
-            album_dir = root / "album"
-            album_dir.mkdir()
-            binary_dir = root / "bin"
-            binary_dir.mkdir()
-            capture = root / "rclone-capture.json"
-            rclone = binary_dir / "rclone"
-            rclone.write_text(
-                "#!/usr/bin/env python3\n"
-                "import json, os, sys\n"
-                "config = sys.argv[sys.argv.index('--config') + 1]\n"
-                "with open(os.environ['RCLONE_CAPTURE'], 'a') as capture:\n"
-                "    capture.write(json.dumps({'args': sys.argv[1:], 'config': open(config).read()}) + '\\n')\n",
-                encoding="utf-8",
-            )
-            rclone.chmod(0o755)
-            with patch.dict(
-                os.environ,
-                {
-                    "PATH": f"{binary_dir}:{os.environ['PATH']}",
-                    "RCLONE_CAPTURE": str(capture),
-                    "R2_ACCESS_KEY_ID": "test-access",
-                    "R2_SECRET_ACCESS_KEY": "test-secret",
-                    "R2_ENDPOINT": "https://example.r2.cloudflarestorage.com",
-                    "R2_BUCKET": "family-media",
-                },
+            source_dir = root / "source"
+            source_dir.mkdir()
+            for name, colour, taken_at, offset in (
+                ("a.jpg", "red", "2015:06:05 18:00:00", "+03:00"),
+                ("b.jpg", "blue", "2015:06:05 16:00:00", "+00:00"),
             ):
-                command_sync(
-                    argparse.Namespace(
-                        album_dir=album_dir,
-                        albums_index=None,
-                        execute=False,
-                        prune=False,
-                    )
-                )
+                exif = Image.Exif()
+                exif.get_ifd(0x8769).update({36867: taken_at, 36881: offset})
+                Image.new("RGB", (40, 20), colour).save(source_dir / name, exif=exif)
+            shutil.copy(source_dir / "a.jpg", source_dir / "c.jpg")
 
-            calls = [json.loads(line) for line in capture.read_text(encoding="utf-8").splitlines()]
-            self.assertEqual(len(calls), 2)
-            for call in calls:
-                self.assertIn("--dry-run", call["args"])
-                self.assertIn("family-media:family-media/album", call["args"])
-                self.assertNotIn("test-secret", " ".join(call["args"]))
-                self.assertIn("secret_access_key = test-secret", call["config"])
-            self.assertNotIn("Content-Disposition: attachment", calls[0]["args"])
-            self.assertIn("Content-Disposition: attachment", calls[1]["args"])
+            command_process(
+                argparse.Namespace(
+                    source_dir=source_dir,
+                    output_dir=root / "out",
+                    album_id="album",
+                    title="Album",
+                    date=None,
+                    place=None,
+                    zip=False,
+                )
+            )
+
+            manifest = json.loads((root / "out/album/manifest.json").read_text(encoding="utf-8"))
+            # a.jpg is 15:00 UTC, so it comes before b.jpg at 16:00 UTC; c.jpg duplicates a.jpg
+            self.assertEqual(
+                [item["takenAt"] for item in manifest["items"]],
+                ["2015-06-05T18:00:00+03:00", "2015-06-05T16:00:00+00:00"],
+            )
+            self.assertEqual(manifest["cover"], manifest["items"][0]["variants"]["thumb"]["url"])
 
     def test_album_dates_must_be_valid_iso_dates(self) -> None:
         self.assertEqual(validate_album_date("2015-06-05"), "2015-06-05")
@@ -135,7 +120,7 @@ class FamilyMediaTests(unittest.TestCase):
                 )
             (album_dir / "thumb.webp").write_bytes(b"thumb")
             valid = {"id": "album", "title": "Album", "count": 1, "cover": "thumb.webp"}
-            self.assertEqual(build_album_index_entry(manifest_path, valid)["cover"], "album/thumb.webp")
+            self.assertEqual(build_album_index_entry(manifest_path, valid)["cover"], "thumb.webp")
             with self.assertRaisesRegex(ValueError, "safe relative path"):
                 build_album_index_entry(manifest_path, {**valid, "cover": "../secret.webp"})
 

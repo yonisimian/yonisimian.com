@@ -124,5 +124,5 @@ export const toMediaItems = (album: FamilyMediaAlbumManifest): MediaItem[] =>
         }
   })
 
-export const albumCoverUrl = (album: Omit<FamilyMediaAlbum, 'items' | 'place'>): string =>
-  familyMediaUrl(album.cover)
+export const albumCoverUrl = (album: Pick<FamilyMediaAlbum, 'id' | 'cover'>): string =>
+  familyMediaUrl(album.id, album.cover)

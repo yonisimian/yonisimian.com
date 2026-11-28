@@ -23,7 +23,7 @@ export interface FamilyMediaAlbum {
   title: string
   date?: string | null
   place?: string
-  cover: string
+  cover: string // relative to the album folder
   count: number
   items: FamilyMediaItem[]
   archive?: FamilyMediaVariant

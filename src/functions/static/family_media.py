@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Process family media albums, generate manifests, and safely sync them to R2.
+"""Process family media albums, generate manifests, and print R2 upload steps.
 
 Run via `pnpm family-media` or directly as `src/functions/static/family_media.py`.
 """
@@ -13,7 +13,6 @@ import json
 import os
 import re
 import shlex
-import shutil
 import subprocess
 import sys
 import tempfile
@@ -32,11 +31,12 @@ except ImportError:
 
 IMAGE_EXTENSIONS = {".jpg", ".jpeg", ".png", ".webp", ".heic", ".heif"}
 VIDEO_EXTENSIONS = {".mp4", ".mov", ".m4v", ".mkv", ".webm", ".avi"}
-THUMB_SIZE = (400, 400)
+THUMB_SIZE = (1440, 480)  # 2x the tallest grid row (240px); the width cap only binds for panoramas
 DISPLAY_LONG_EDGE = 2048
 VIDEO_LONG_EDGE = 1920
 PIPELINE_VERSION = 1
 ALBUM_ID_PATTERN = r"[a-z0-9][a-z0-9-]*"
+DASHBOARD_UPLOAD_LIMIT = 300 * 1024 * 1024
 
 
 def fail(message: str) -> NoReturn:
@@ -106,13 +106,22 @@ def video_info(path: Path) -> dict[str, Any]:
 
 def image_taken_at(image: Image.Image) -> str | None:
     exif = image.getexif()
-    raw = exif.get(36867) or exif.get(306)
+    # DateTimeOriginal and its offset live in the Exif sub-IFD; IFD0 only has the edit time
+    details = exif.get_ifd(0x8769)
+    raw = details.get(36867) or exif.get(306)
     if not raw:
         return None
     try:
-        return datetime.strptime(str(raw), "%Y:%m:%d %H:%M:%S").isoformat()
+        taken_at = datetime.strptime(str(raw).strip("\0 "), "%Y:%m:%d %H:%M:%S")
     except ValueError:
         return None
+    offset = details.get(36881)
+    if offset:
+        try:
+            taken_at = datetime.fromisoformat(f"{taken_at.isoformat()}{str(offset).strip()}")
+        except ValueError:
+            pass
+    return taken_at.isoformat()
 
 
 def video_taken_at(value: str | None) -> str | None:
@@ -158,8 +167,9 @@ def make_image_item(
     source: Path,
     album_dir: Path,
     place: str | None,
+    item_id: str | None = None,
 ) -> dict[str, Any]:
-    item_id = media_id(source)
+    item_id = item_id or media_id(source)
     suffix = source.suffix.lower()
     original_suffix = ".jpg" if suffix in {".heic", ".heif"} else suffix
     with Image.open(source) as source_image:
@@ -197,15 +207,19 @@ def make_image_item(
     return item
 
 
-def make_video_item(source: Path, album_dir: Path, place: str | None) -> dict[str, Any]:
-    item_id = media_id(source)
-    original_path = album_dir / "original" / f"{item_id}.mp4"
+def make_video_item(
+    source: Path, album_dir: Path, place: str | None, item_id: str | None = None
+) -> dict[str, Any]:
+    item_id = item_id or media_id(source)
+    suffix = source.suffix.lower()
+    original_path = album_dir / "original" / f"{item_id}{suffix}"
     display_path = album_dir / "display" / f"{item_id}.mp4"
     poster_path = album_dir / "thumbs" / f"{item_id}.webp"
     original_path.parent.mkdir(parents=True, exist_ok=True)
     display_path.parent.mkdir(parents=True, exist_ok=True)
     poster_path.parent.mkdir(parents=True, exist_ok=True)
 
+    # Stream copy keeps the original quality (and HDR); dropping data tracks removes location tracks
     run(
         [
             "ffmpeg",
@@ -216,29 +230,18 @@ def make_video_item(source: Path, album_dir: Path, place: str | None) -> dict[st
             "-i",
             str(source),
             "-map",
-            "0:v:0",
+            "0:v",
             "-map",
-            "0:a:0?",
+            "0:a?",
             "-map_metadata",
             "-1",
             "-map_metadata:s",
             "-1",
             "-map_chapters",
             "-1",
-            "-c:v",
-            "libx264",
-            "-preset",
-            "medium",
-            "-crf",
-            "18",
-            "-pix_fmt",
-            "yuv420p",
-            "-c:a",
-            "aac",
-            "-b:a",
-            "192k",
-            "-movflags",
-            "+faststart",
+            "-c",
+            "copy",
+            *(["-movflags", "+faststart"] if suffix in {".mp4", ".mov", ".m4v"} else []),
             str(original_path),
         ]
     )
@@ -296,7 +299,8 @@ def make_video_item(source: Path, album_dir: Path, place: str | None) -> dict[st
             "-frames:v",
             "1",
             "-vf",
-            "scale='if(gte(iw,ih),min(400,iw),-2)':'if(gte(iw,ih),-2,min(400,ih))'",
+            # `thumbnail` picks a representative frame instead of the often-black first one
+            f"thumbnail,scale=-2:'min({THUMB_SIZE[1]},ih)'",
             str(poster_path),
         ]
     )
@@ -312,7 +316,8 @@ def make_video_item(source: Path, album_dir: Path, place: str | None) -> dict[st
             "original": variant(album_dir, original_path),
         },
     }
-    taken_at = video_taken_at(info.get("created_at"))
+    # The display copy has its metadata stripped, so the capture time comes from the source
+    taken_at = video_taken_at(video_info(source).get("created_at"))
     if taken_at:
         item["takenAt"] = taken_at
     if place:
@@ -421,6 +426,7 @@ def command_manifest(args: argparse.Namespace) -> None:
     manifest = manifest_from_processed(album_dir, args.album_id, args.title, args.date, args.place)
     write_json(album_dir / "manifest.json", manifest)
     print(f"Wrote {album_dir / 'manifest.json'} ({len(manifest['items'])} items)")
+    print_album_upload_steps(album_dir)
 
 
 def command_process(args: argparse.Namespace) -> None:
@@ -452,12 +458,20 @@ def command_process(args: argparse.Namespace) -> None:
         staging_dir = Path(temp_dir) / args.album_id
         staging_dir.mkdir()
         items = []
+        seen: dict[str, str] = {}
         for source in files:
+            item_id = media_id(source)
+            if item_id in seen:
+                print(f"Skipping {source.name}: same content as {seen[item_id]}")
+                continue
+            seen[item_id] = source.name
             print(f"Processing {source.name}")
             if source.suffix.lower() in IMAGE_EXTENSIONS:
-                items.append(make_image_item(source, staging_dir, args.place))
+                items.append(make_image_item(source, staging_dir, args.place, item_id))
             else:
-                items.append(make_video_item(source, staging_dir, args.place))
+                items.append(make_video_item(source, staging_dir, args.place, item_id))
+        # Stable sort: undated items keep their filename order at the end
+        items.sort(key=capture_sort_key)
 
         manifest: dict[str, Any] = {
             "version": 1,
@@ -481,9 +495,36 @@ def command_process(args: argparse.Namespace) -> None:
             manifest["archive"] = variant(staging_dir, archive)
         write_json(staging_dir / "manifest.json", manifest)
         os.replace(staging_dir, album_dir)
-    if args.zip:
-        print(f"Wrote store-only archive {album_dir / f'{args.album_id}.zip'}")
-    print(f"Wrote {album_dir / 'manifest.json'} ({len(items)} items)")
+    print(f"Wrote {album_dir} ({len(items)} items)")
+    print_album_upload_steps(album_dir)
+
+
+def capture_sort_key(item: dict[str, Any]) -> tuple[bool, datetime]:
+    try:
+        taken_at = datetime.fromisoformat(item["takenAt"])
+    except (KeyError, ValueError):
+        return (True, datetime.max)
+    # Videos record UTC; photos without an EXIF offset are local time and compared as-is
+    if taken_at.tzinfo:
+        taken_at = taken_at.astimezone(timezone.utc).replace(tzinfo=None)
+    return (False, taken_at)
+
+
+def print_album_upload_steps(album_dir: Path) -> None:
+    print(
+        "\nUpload via the Cloudflare dashboard (R2 > family-media > Objects):\n"
+        f"  1. Drag the folder {album_dir} into the bucket root, so its files land under {album_dir.name}/.\n"
+        f"  2. Run `pnpm family-media index --albums-root {album_dir.parent}` and upload albums.json last,\n"
+        "     so the album only appears once its files are in place."
+    )
+    too_large = [
+        path for path in album_dir.rglob("*") if path.is_file() and path.stat().st_size > DASHBOARD_UPLOAD_LIMIT
+    ]
+    for path in too_large:
+        print(
+            f"WARNING: {path.relative_to(album_dir)} is over the dashboard's 300 MB limit; "
+            "upload it with a different tool or leave it out."
+        )
 
 
 def command_index(args: argparse.Namespace) -> None:
@@ -496,100 +537,7 @@ def command_index(args: argparse.Namespace) -> None:
         fail(f"{albums_root}: no album manifests found")
     write_json(albums_root / "albums.json", {"version": 1, "generatedAt": utc_now(), "albums": albums})
     print(f"Wrote {albums_root / 'albums.json'} ({len(albums)} albums)")
-
-
-def load_env_file(path: Path) -> None:
-    if not path.is_file():
-        return
-    for line in path.read_text(encoding="utf-8").splitlines():
-        stripped = line.strip()
-        if not stripped or stripped.startswith("#") or "=" not in stripped:
-            continue
-        key, value = stripped.split("=", 1)
-        key = key.strip()
-        value = value.strip().strip("\"'")
-        if key and key not in os.environ:
-            os.environ[key] = value
-
-
-def command_sync(args: argparse.Namespace) -> None:
-    source = args.album_dir.resolve() if args.album_dir else None
-    index = args.albums_index.resolve() if args.albums_index else None
-    if source and not source.is_dir():
-        fail(f"Album directory does not exist: {source}")
-    if index and not index.is_file():
-        fail(f"Albums index does not exist: {index}")
-    if not source and not index:
-        fail("Provide --album-dir, --albums-index, or both")
-    if args.prune and not args.execute:
-        fail("--prune requires --execute; otherwise the sync is a dry run")
-    if args.prune and not source:
-        fail("--prune applies to an album directory; pass --album-dir")
-
-    repo_root = Path(__file__).resolve().parents[3]
-    load_env_file(repo_root / ".env")
-    required = ("R2_ACCESS_KEY_ID", "R2_SECRET_ACCESS_KEY", "R2_ENDPOINT", "R2_BUCKET")
-    missing = [key for key in required if not os.environ.get(key)]
-    if missing:
-        fail(f"Missing R2 settings in environment or .env: {', '.join(missing)}")
-    for key in required:
-        if any(character in os.environ[key] for character in "\r\n"):
-            fail(f"{key} must not contain newline characters")
-    if not os.environ["R2_ENDPOINT"].startswith("https://"):
-        fail("R2_ENDPOINT must be an HTTPS URL")
-    if not re.fullmatch(r"[a-z0-9][a-z0-9.-]*", os.environ["R2_BUCKET"]):
-        fail("R2_BUCKET contains unsupported characters")
-    if shutil.which("rclone") is None:
-        fail("rclone is required for R2 sync; install it and retry")
-
-    with tempfile.TemporaryDirectory(prefix="family-media-rclone-") as temp_dir:
-        config_path = Path(temp_dir) / "rclone.conf"
-        config_path.write_text(
-            "[family-media]\n"
-            "type = s3\n"
-            "provider = Cloudflare\n"
-            "region = auto\n"
-            f"access_key_id = {os.environ['R2_ACCESS_KEY_ID']}\n"
-            f"secret_access_key = {os.environ['R2_SECRET_ACCESS_KEY']}\n"
-            f"endpoint = {os.environ['R2_ENDPOINT']}\n"
-            "no_check_bucket = true\n",
-            encoding="utf-8",
-        )
-        config_path.chmod(0o600)
-        base_command = ["rclone", "--config", str(config_path)]
-        if not args.execute:
-            print("Dry run only. Pass --execute to upload; --prune additionally deletes remote-only files.")
-        if args.prune:
-            print("WARNING: prune mode deletes remote files absent from the local album.")
-        if source:
-            mode = "sync" if args.prune else "copy"
-            # Cross-origin links ignore `download`, so downloads need the header to save instead of open
-            downloads = ["--include", "/original/**", "--include", f"/{source.name}.zip"]
-            passes = [
-                ["--exclude", "/original/**", "--exclude", f"/{source.name}.zip"],
-                [*downloads, "--header-upload", "Content-Disposition: attachment"],
-            ]
-            for filters in passes:
-                command = base_command + [
-                    mode,
-                    str(source),
-                    f"family-media:{os.environ['R2_BUCKET']}/{source.name}",
-                    *filters,
-                    "--progress",
-                ]
-                if not args.execute:
-                    command.append("--dry-run")
-                subprocess.run(command, check=True)
-        if index:
-            command = base_command + [
-                "copyto",
-                str(index),
-                f"family-media:{os.environ['R2_BUCKET']}/albums.json",
-                "--progress",
-            ]
-            if not args.execute:
-                command.append("--dry-run")
-            subprocess.run(command, check=True)
+    print("Upload it to the bucket root via the Cloudflare dashboard, replacing the existing albums.json.")
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -617,13 +565,6 @@ def build_parser() -> argparse.ArgumentParser:
     index = commands.add_parser("index", help="Build albums.json from per-album manifests")
     index.add_argument("--albums-root", type=Path, required=True)
     index.set_defaults(func=command_index)
-
-    sync = commands.add_parser("sync", help="Copy an album to R2 (dry-run unless --execute)")
-    sync.add_argument("--album-dir", type=Path, help="Local album directory to upload to its R2 prefix")
-    sync.add_argument("--albums-index", type=Path, help="Local albums.json to upload to the bucket root")
-    sync.add_argument("--execute", action="store_true", help="Perform the remote operation")
-    sync.add_argument("--prune", action="store_true", help="Use rclone sync; requires --execute")
-    sync.set_defaults(func=command_sync)
     return parser
 
 
@@ -676,7 +617,7 @@ def build_album_index_entry(manifest_path: Path, manifest: Any) -> dict[str, Any
         "id": album_id,
         "title": title,
         "date": None,
-        "cover": f"{album_id}/{cover_path.as_posix()}",
+        "cover": cover_path.as_posix(),
         "count": count,
     }
     if "date" in manifest:
