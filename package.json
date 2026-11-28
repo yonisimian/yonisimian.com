@@ -12,6 +12,7 @@
     "generate-local-trip": "ts-node --project tsconfig.node.json src/functions/static/trip/generateLocalTrip.cts",
     "import-polarsteps-trip": "ts-node --project tsconfig.node.json src/functions/static/trip/importPolarstepsTrip.cts",
     "generate-thumbnails": "python3 src/functions/static/generateThumbnails.py",
+    "family-media": "python3 src/functions/static/family_media.py",
     "render-resume": "bash resume/render.sh",
     "knip": "knip"
   },

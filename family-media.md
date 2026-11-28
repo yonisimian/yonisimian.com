@@ -72,3 +72,49 @@
 - **C. Family media pipeline:** processing + R2 sync script, manifests, `.env` handling.
 - **D. Family gallery UI:** albums view, grid, lightbox, item/album downloads.
 - **E. Trip media → R2, then history purge:** migrate `public/media/trips/`, update references, then `git filter-repo` + force-push (approved).
+
+## Phase C Workflow
+
+The family-media pipeline is in `src/functions/static/family_media.py`; its tests are alongside
+it in `src/functions/static/test_family_media.py`. It requires Python 3, Pillow, and
+FFmpeg (`ffmpeg`/`ffprobe`). Install Python dependencies with
+`python3 -m pip install -r src/functions/static/requirements-family-media.txt` to enable HEIC conversion. Install an
+R2-scoped token in the ignored `.env` file using
+`.env.example` as a template. Keep untouched source media outside the repository.
+
+Process a source folder into a generated album directory outside the repository:
+
+```sh
+pnpm family-media process \
+  --source-dir /path/to/untouched/crete \
+  --output-dir /path/to/family-media-work \
+  --album-id crete2015 \
+  --title "Crete 2015" \
+  --date 2015-06-05 \
+  --place Crete \
+  --zip
+```
+
+The script writes sanitized downloadable originals, WebP thumbnails, display photos, H.264/AAC
+MP4s, `manifest.json`, and an optional store-only ZIP. Image EXIF is not copied to served image
+variants; video outputs have container/stream metadata removed. Untouched inputs remain local.
+Use `manifest` to describe an already-processed `thumbs/` plus `web/` or `display/` folder, and
+`index` to build `albums.json` from an albums directory:
+
+```sh
+pnpm family-media manifest --album-dir crete2015compressed \
+  --album-id crete2015 --title "Crete 2015"
+pnpm family-media index --albums-root /path/to/family-media-work
+```
+
+R2 upload is a dry run unless `--execute` is passed. Pruning remote-only files requires both
+`--execute` and the explicit `--prune` flag; use this cautiously because R2 is not a backup:
+
+```sh
+pnpm family-media sync --album-dir /path/to/family-media-work/crete2015
+pnpm family-media sync --album-dir /path/to/family-media-work/crete2015 --execute
+pnpm family-media sync --albums-index /path/to/family-media-work/albums.json --execute
+```
+
+The pipeline uses `rclone` with a temporary, permission-restricted config assembled from `.env`;
+it does not persist R2 credentials in the repository or pass them on the command line.

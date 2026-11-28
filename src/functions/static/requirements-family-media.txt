@@ -1,0 +1,3 @@
+# Dependencies for the family media processing utility.
+Pillow>=10.0
+pillow-heif>=0.18
