@@ -9,8 +9,12 @@ export const CloseCode = {
   invalid: 1008,
   /** Protocol version mismatch: the client should ask the visitor to refresh. */
   reload: 4000,
-  /** Too many sockets in the room or from one IP. */
-  crowded: 4001
+  /** The server dropped every socket after a change (e.g. a deletion); reconnect at once. */
+  restart: 1012,
+  /** The room has no free socket. */
+  crowded: 4001,
+  /** Too many sockets from one IP (or IPv6 /64). */
+  ipCrowded: 4002
 } as const
 export const RELOAD_REASON = 'reload'
 
@@ -18,7 +22,8 @@ export type RoomState =
   { kind: 'open' } | { kind: 'resting'; until: number } | { kind: 'full' } | { kind: 'readonly' }
 export type PaintState = Extract<RoomState, { kind: 'open' | 'readonly' }>
 
-export interface ChatMessage {
+// A type, not an interface, so it fits the Worker's SQL row constraint.
+export type ChatMessage = {
   id: number
   sentAt: number
   text: string
@@ -26,14 +31,15 @@ export interface ChatMessage {
 
 type ClosedKind = Exclude<RoomState['kind'], 'open'>
 
-export type ChatRejectReason = 'invalid' | 'link' | 'duplicate' | 'rate' | ClosedKind
+export type ChatRejectReason = 'empty' | 'long' | 'link' | 'repeated' | 'rate' | ClosedKind
 
 export type ChatClientMessage = { type: 'send'; text: string } | { type: 'older'; before: number }
 
 export type ChatServerMessage =
   | ({ type: 'message'; mine?: true } & ChatMessage)
   | { type: 'history'; messages: ChatMessage[]; more: boolean }
-  | { type: 'state'; state: RoomState }
+  /** `now` is the server's clock, so a client can time the end of a rest without trusting its own. */
+  | { type: 'state'; state: RoomState; now: number }
   | { type: 'here'; count: number }
   | { type: 'rejected'; to: 'send' | 'older'; reason: ChatRejectReason }
 

@@ -1,0 +1,24 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "inn-api",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-12-08",
+  // Served only from its Custom Domain, so nothing else can reach it.
+  "workers_dev": false,
+  "preview_urls": false,
+  "observability": { "enabled": false },
+  "durable_objects": {
+    "bindings": [{ "name": "CHAT_ROOM", "class_name": "ChatRoom" }]
+  },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["ChatRoom"] }],
+  "send_email": [{ "name": "ALERTS", "destination_address": "yonisimian@gmail.com" }],
+  "secrets": { "required": ["TURNSTILE_SECRET", "ADMIN_TOKEN"] },
+  // Locally, .dev.vars overrides these (see .dev.vars.example).
+  "vars": {
+    "ALLOWED_ORIGINS": "https://yonisimian.com",
+    "ALERT_FROM": "inn@yonisimian.com",
+    "ALERT_TO": "yonisimian@gmail.com",
+    "CHAT_DAILY_QUOTA": "2000",
+    "CHAT_LIFETIME_BYTES": "100000000"
+  }
+}

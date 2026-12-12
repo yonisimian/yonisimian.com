@@ -13,6 +13,13 @@ import { useLoading } from '/@/composables/useLoading'
 import { DEFAULT_LANGUAGE, isSupportedLanguage } from '/@/i18n/index'
 import PortfolioView from '/@/views/PortfolioView.vue'
 
+declare module 'vue-router' {
+  interface RouteMeta {
+    /** For full-screen pages whose own controls sit where the arrows would. */
+    hideScrollArrows?: boolean
+  }
+}
+
 const { startLoadingSpinner, stopLoadingSpinner } = useLoading()
 const firstStepPaths = tripSlugs.map((slug) => tripPath(slug, trips[slug].firstStep))
 
@@ -45,6 +52,17 @@ const legacyTripRoutes: RouteRecordRaw[] = [
   },
   { path: `/${TripRoute}/:pathMatch(.*)*`, redirect: `/${TripRoute}` }
 ]
+
+// Unfinished Inn pages stay out of builds that don't point at its Worker.
+const innRoutes: RouteRecordRaw[] = import.meta.env.VITE_INN_API_URL
+  ? [
+      {
+        path: '/inn/chat',
+        component: () => import('/@/views/InnChatView.vue'),
+        meta: { hideScrollArrows: true }
+      }
+    ]
+  : []
 
 const routes: RouteRecordRaw[] = [
   { path: '/', redirect: `/${PortfolioRoute}` },
@@ -95,6 +113,7 @@ const routes: RouteRecordRaw[] = [
     component: () => import('/@/views/FamilyAlbumView.vue'),
     props: true
   },
+  ...innRoutes,
   {
     path: '/:pathMatch(.*)*',
     redirect: '/'

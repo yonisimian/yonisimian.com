@@ -1,0 +1,5 @@
+# Makes worker/ its own pnpm root, so the site's workspace never installs wrangler.
+packages: []
+allowBuilds:
+  esbuild: true
+  workerd: true

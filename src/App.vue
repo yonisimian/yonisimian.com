@@ -11,8 +11,10 @@
 
     <Footer />
 
-    <ScrollToEdge direction="up" tabindex="-1" class="fixed top-2 right-1 sm:right-2" />
-    <ScrollToEdge direction="down" tabindex="-1" class="fixed bottom-2 right-1 sm:right-2 safe" />
+    <template v-if="!route.meta.hideScrollArrows">
+      <ScrollToEdge direction="up" tabindex="-1" class="fixed top-2 right-1 sm:right-2" />
+      <ScrollToEdge direction="down" tabindex="-1" class="fixed bottom-2 right-1 sm:right-2 safe" />
+    </template>
 
     <Secrets tabindex="-1" />
   </div>
@@ -20,10 +22,12 @@
 
 <script setup lang="ts">
 import { useSeoMeta } from '@unhead/vue'
+import { useRoute } from 'vue-router'
 import LoadingView from './views/LoadingView.vue'
 import { useLoading } from '/@/composables/useLoading'
 
 const { isRouteLoading } = useLoading()
+const route = useRoute()
 
 // Note: `min-h-screen` won't allow the footer to appear on low-content pages...
 // but that's okay because currently there are no such pages.

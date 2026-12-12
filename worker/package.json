@@ -1,0 +1,16 @@
+{
+  "name": "inn-api",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "wrangler dev",
+    "types": "wrangler types",
+    "typecheck": "wrangler types && tsc --noEmit",
+    "deploy": "pnpm typecheck && wrangler deploy"
+  },
+  "devDependencies": {
+    "typescript": "~6.0.3",
+    "wrangler": "^4.173.1"
+  },
+  "packageManager": "pnpm@12.21.0"
+}

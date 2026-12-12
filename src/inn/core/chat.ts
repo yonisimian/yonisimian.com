@@ -5,13 +5,15 @@ export interface ChatLimits {
   /** Code points, not graphemes, so client and server count the same. */
   maxCodePoints: number
   maxBytes: number
-  /** A message identical to one of this many latest messages is rejected. */
-  duplicateWindow: number
+  /** A message already appearing `maxRepeats` times among this many latest messages is rejected. */
+  repeatWindow: number
+  maxRepeats: number
   dailyQuota: number
   /** Total of `messageCost` over all stored messages. */
   lifetimeBytes: number
   historyPage: number
   send: BucketConfig
+  /** Older pages for the whole room, not per IP, so their rows read stay within a daily budget. */
   older: BucketConfig
   /** Incoming frames per IP, valid or not. Going over closes the socket. */
   frames: BucketConfig
@@ -20,12 +22,13 @@ export interface ChatLimits {
 export const DEFAULT_CHAT_LIMITS: ChatLimits = {
   maxCodePoints: 500,
   maxBytes: 2048,
-  duplicateWindow: 20,
+  repeatWindow: 20,
+  maxRepeats: 3,
   dailyQuota: 2_000,
   lifetimeBytes: 100_000_000,
   historyPage: 50,
   send: { capacity: 5, refillMs: 3_000 },
-  older: { capacity: 10, refillMs: 2_000 },
+  older: { capacity: 10, refillMs: 3_000 },
   frames: { capacity: 20, refillMs: 500 }
 }
 
@@ -54,7 +57,8 @@ export const codePoints = (text: string): number => Array.from(text).length
 export const messageCost = (text: string): number => utf8Length(text) + ROW_OVERHEAD_BYTES
 
 export type MessageCheck =
-  { ok: true; text: string; cost: number } | { ok: false; reason: 'invalid' | 'link' | 'duplicate' }
+  | { ok: true; text: string; cost: number }
+  | { ok: false; reason: 'empty' | 'long' | 'link' | 'repeated' }
 
 /** Normalises and validates a message. `recent` holds the latest stored texts, newest last. */
 export function checkMessage(
@@ -63,15 +67,14 @@ export function checkMessage(
   limits: ChatLimits = DEFAULT_CHAT_LIMITS
 ): MessageCheck {
   const text = normaliseMessage(raw)
-  const tooLong = codePoints(text) > limits.maxCodePoints || utf8Length(text) > limits.maxBytes
-  if (tooLong || !VISIBLE.test(text)) {
-    return { ok: false, reason: 'invalid' }
+  if (!VISIBLE.test(text)) return { ok: false, reason: 'empty' }
+  if (codePoints(text) > limits.maxCodePoints || utf8Length(text) > limits.maxBytes) {
+    return { ok: false, reason: 'long' }
   }
   const linkText = text.normalize('NFKC').replace(IGNORABLE, '').toLowerCase()
   if (LINK.test(linkText)) return { ok: false, reason: 'link' }
-  if (recent.slice(-limits.duplicateWindow).includes(text)) {
-    return { ok: false, reason: 'duplicate' }
-  }
+  const repeats = recent.slice(-limits.repeatWindow).filter((other) => other === text).length
+  if (repeats >= limits.maxRepeats) return { ok: false, reason: 'repeated' }
   return { ok: true, text, cost: messageCost(text) }
 }
 

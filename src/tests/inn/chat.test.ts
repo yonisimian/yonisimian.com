@@ -45,13 +45,13 @@ describe('checkMessage', () => {
   const check = (raw: string, recent: string[] = []) => checkMessage(raw, recent)
 
   it('rejects empty messages', () => {
-    expect(check('')).toEqual({ ok: false, reason: 'invalid' })
-    expect(check(' \n\u202E ')).toEqual({ ok: false, reason: 'invalid' })
+    expect(check('')).toEqual({ ok: false, reason: 'empty' })
+    expect(check(' \n\u202E ')).toEqual({ ok: false, reason: 'empty' })
   })
 
   it('rejects messages with nothing visible', () => {
     for (const raw of ['\u200B\u2060\uFEFF', '\u3164', '\u2800', '\uFE0F', '\u00AD \u034F']) {
-      expect(check(raw)).toEqual({ ok: false, reason: 'invalid' })
+      expect(check(raw)).toEqual({ ok: false, reason: 'empty' })
     }
     expect(check('hi\u200B').ok).toBe(true)
     expect(check('I ❤️')).toMatchObject({ ok: true, text: 'I ❤️' })
@@ -60,14 +60,15 @@ describe('checkMessage', () => {
   it('counts code points, not UTF-16 units', () => {
     expect(check('😀'.repeat(499)).ok).toBe(true)
     expect(check('😀'.repeat(500)).ok).toBe(true)
-    expect(check('😀'.repeat(501))).toEqual({ ok: false, reason: 'invalid' })
+    expect(check('😀'.repeat(501))).toEqual({ ok: false, reason: 'long' })
+    expect(check('\u200B'.repeat(501))).toEqual({ ok: false, reason: 'empty' })
   })
 
   it('caps UTF-8 bytes', () => {
     const limits = { ...DEFAULT_CHAT_LIMITS, maxBytes: 10 }
     expect(checkMessage('é'.repeat(4) + 'a', [], limits).ok).toBe(true)
     expect(checkMessage('é'.repeat(5), [], limits).ok).toBe(true)
-    expect(checkMessage('é'.repeat(5) + 'a', [], limits)).toEqual({ ok: false, reason: 'invalid' })
+    expect(checkMessage('é'.repeat(5) + 'a', [], limits)).toEqual({ ok: false, reason: 'long' })
   })
 
   it('rejects links but allows bare domains', () => {
@@ -79,12 +80,14 @@ describe('checkMessage', () => {
     expect(check('built with node.js, e.g. on example.com').ok).toBe(true)
   })
 
-  it('rejects a duplicate of the latest messages only', () => {
-    const recent = ['hi', ...Array.from({ length: 20 }, (_, i) => `m${i}`)]
-    expect(check('hi', recent).ok).toBe(true)
-    expect(check('hi', recent.slice(1).concat('hi'))).toEqual({ ok: false, reason: 'duplicate' })
-    expect(check('m0', recent)).toEqual({ ok: false, reason: 'duplicate' })
-    expect(check(' m19\n', recent)).toEqual({ ok: false, reason: 'duplicate' })
+  it('allows a text 3 times among the latest messages, not 4', () => {
+    const others = Array.from({ length: 17 }, (_, i) => `m${i}`)
+    const recent = ['hi', 'hi', ...others, 'hi']
+    expect(check('hi', recent.slice(0, -1)).ok).toBe(true)
+    expect(check('hi', recent)).toEqual({ ok: false, reason: 'repeated' })
+    expect(check(' hi\n', recent)).toEqual({ ok: false, reason: 'repeated' })
+    expect(check('hi', [...recent, 'm17']).ok).toBe(true)
+    expect(check('m0', recent).ok).toBe(true)
   })
 
   it('returns the normalised text and its storage cost', () => {

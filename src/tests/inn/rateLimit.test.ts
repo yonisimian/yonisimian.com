@@ -44,6 +44,13 @@ describe('TokenBucket', () => {
     expect(bucket.take(1, 12_999)).toBe(false)
     expect(bucket.take(1, 13_000)).toBe(true)
   })
+
+  it('can start empty', () => {
+    const bucket = new TokenBucket(config, 0, 0)
+    expect(bucket.take(1, 0)).toBe(false)
+    expect(bucket.take(1, 3_000)).toBe(true)
+    expect(bucket.take(1, 3_000)).toBe(false)
+  })
 })
 
 describe('BucketMap', () => {

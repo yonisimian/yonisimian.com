@@ -13,9 +13,10 @@ export class TokenBucket {
 
   constructor(
     private readonly config: BucketConfig,
-    now: number
+    now: number,
+    tokens = config.capacity
   ) {
-    this.tokens = config.capacity
+    this.tokens = tokens
     this.updatedAt = now
   }
 

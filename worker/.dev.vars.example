@@ -1,0 +1,4 @@
+# Copy to .dev.vars for `pnpm dev`. Turnstile's test secret accepts any token, so only a missing one is refused.
+TURNSTILE_SECRET=1x0000000000000000000000000000000AA
+ADMIN_TOKEN=local-admin-token-at-least-32-characters
+ALLOWED_ORIGINS=http://localhost:4000
