@@ -8,9 +8,15 @@
   "preview_urls": false,
   "observability": { "enabled": false },
   "durable_objects": {
-    "bindings": [{ "name": "CHAT_ROOM", "class_name": "ChatRoom" }]
+    "bindings": [
+      { "name": "CHAT_ROOM", "class_name": "ChatRoom" },
+      { "name": "PAINT_WALL", "class_name": "PaintWall" }
+    ]
   },
-  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["ChatRoom"] }],
+  "migrations": [
+    { "tag": "v1", "new_sqlite_classes": ["ChatRoom"] },
+    { "tag": "v2", "new_sqlite_classes": ["PaintWall"] }
+  ],
   "send_email": [{ "name": "ALERTS", "destination_address": "yonisimian@gmail.com" }],
   "secrets": { "required": ["TURNSTILE_SECRET", "ADMIN_TOKEN"] },
   // Locally, .dev.vars overrides these (see .dev.vars.example).

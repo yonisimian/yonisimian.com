@@ -9,8 +9,10 @@ import {
   MAX_STROKE_POINTS,
   nextFlushAt,
   paintStroke,
+  PaintReplica,
   PALETTE_SIZE,
   STROKE_BATCH_MS,
+  strokeBounds,
   strokeInk,
   WALL_SIZE,
   type Stroke
@@ -108,6 +110,79 @@ describe('paintStroke', () => {
     expect(paint(a, b, a)).toEqual(server)
     expect(paint(b, b, a)).toEqual(server)
     expect(paint(a, b)).not.toEqual(server)
+  })
+})
+
+describe('strokeBounds', () => {
+  it('covers every point', () => {
+    expect(strokeBounds({ c: 1, p: [5, 6] })).toEqual({ x0: 5, y0: 6, x1: 5, y1: 6 })
+    expect(strokeBounds({ c: 1, p: [50, 6, 3, 90, 20, 1] })).toEqual({
+      x0: 3,
+      y0: 1,
+      x1: 50,
+      y1: 90
+    })
+  })
+})
+
+describe('PaintReplica', () => {
+  const a1: Stroke = { c: 3, p: [100, 100, 140, 120] }
+  const a2: Stroke = { c: 4, p: [110, 90, 110, 130] }
+  const b1: Stroke = { c: 9, p: [90, 110, 150, 110] }
+  const own = (stroke: Stroke): Stroke => ({ c: stroke.c, p: [...stroke.p] })
+
+  it('ends pixel-identical to the server when overlapping strokes cross in flight', () => {
+    // A sends a1 and a2 while B sends b1; the server applies a1, b1, a2.
+    const server = paint(a1, b1, a2)
+    const a = new PaintReplica()
+    const b = new PaintReplica()
+    a.draw(own(a1))
+    a.draw(own(a2))
+    b.draw(own(b1))
+
+    a.confirm()
+    a.remote(b1)
+    expect(a.displayed).toEqual(server)
+    a.confirm()
+    b.remote(a1)
+    expect(b.displayed).toEqual(paint(a1, b1))
+    b.confirm()
+    b.remote(a2)
+    for (const replica of [a, b]) {
+      expect(replica.confirmed).toEqual(server)
+      expect(replica.displayed).toEqual(server)
+    }
+  })
+
+  it('undoes a refused stroke and keeps the later ones', () => {
+    const a = new PaintReplica()
+    a.draw(own(a1))
+    a.draw(own(a2))
+    a.remote(b1)
+    expect(a.reject()).toEqual(a1)
+    expect(a.displayed).toEqual(paint(b1, a2))
+    a.confirm()
+    expect(a.confirmed).toEqual(paint(b1, a2))
+    expect(a.reject()).toBeUndefined()
+  })
+
+  it('grows the newest stroke until it is sent', () => {
+    const a = new PaintReplica()
+    const stroke: Stroke = { c: 3, p: [10, 10] }
+    a.draw(stroke)
+    a.extend(stroke, 20, 15)
+    a.extend(stroke, 5, 30)
+    expect(stroke.p).toEqual([10, 10, 20, 15, 5, 30])
+    expect(a.displayed).toEqual(paint(stroke))
+  })
+
+  it('drops unanswered strokes on reset', () => {
+    const a = new PaintReplica()
+    a.draw(own(a1))
+    a.reset(paint(b1))
+    a.confirm()
+    expect(a.confirmed).toEqual(paint(b1))
+    expect(a.displayed).toEqual(paint(b1))
   })
 })
 

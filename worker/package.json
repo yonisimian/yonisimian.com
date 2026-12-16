@@ -3,7 +3,7 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "wrangler dev",
+    "dev": "env -u OTEL_EXPORTER_OTLP_ENDPOINT wrangler dev",
     "types": "wrangler types",
     "typecheck": "wrangler types && tsc --noEmit",
     "deploy": "pnpm typecheck && wrangler deploy"

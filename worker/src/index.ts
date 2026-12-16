@@ -1,8 +1,11 @@
+import { WALL_SIZE } from '../../src/inn/core/paint'
 import { CloseCode, PROTOCOL_VERSION, RELOAD_REASON } from '../../src/inn/core/protocol'
 import type { ChatRoom } from './ChatRoom'
 import { closeAtOnce, json, text } from './http'
+import type { PaintWall } from './PaintWall'
 
 export { ChatRoom } from './ChatRoom'
+export { PaintWall } from './PaintWall'
 
 const SITEVERIFY = 'https://challenges.cloudflare.com/turnstile/v0/siteverify'
 const SITEVERIFY_TIMEOUT_MS = 10_000
@@ -14,6 +17,7 @@ const MAX_TURNSTILE_TOKEN = 2048
 const MIN_ADMIN_TOKEN = 32
 
 const chatRoom = (env: Env) => env.CHAT_ROOM.get(env.CHAT_ROOM.idFromName('main'))
+const paintWall = (env: Env) => env.PAINT_WALL.get(env.PAINT_WALL.idFromName('main'))
 
 export default {
   async fetch(request, env) {
@@ -27,6 +31,7 @@ export default {
       return text(503, 'Misconfigured')
     }
     if (url.pathname === '/chat') return connect(request, url, env, chatRoom(env))
+    if (url.pathname === '/paint') return connect(request, url, env, paintWall(env))
     if (url.pathname.startsWith('/admin/')) return admin(request, url, env)
     return text(404, 'Not found')
   }
@@ -36,7 +41,7 @@ async function connect(
   request: Request,
   url: URL,
   env: Env,
-  room: DurableObjectStub<ChatRoom>
+  room: DurableObjectStub<ChatRoom> | DurableObjectStub<PaintWall>
 ): Promise<Response> {
   if (request.method !== 'GET' || request.headers.get('Upgrade')?.toLowerCase() !== 'websocket') {
     return text(426, 'Expected a WebSocket upgrade')
@@ -105,6 +110,7 @@ function intParam(url: URL, name: string): number | null {
 
 async function admin(request: Request, url: URL, env: Env): Promise<Response> {
   if (!(await isAdmin(request, env))) return text(401, 'Unauthorized')
+  if (url.pathname.startsWith('/admin/paint/')) return paintAdmin(request, url, env)
   const room = chatRoom(env)
   switch (`${request.method} ${url.pathname}`) {
     case 'GET /admin/chat/status':
@@ -127,6 +133,41 @@ async function admin(request: Request, url: URL, env: Env): Promise<Response> {
       const on = url.searchParams.get('on')
       if (on !== '1' && on !== '0') return text(400, 'Pass ?on=1 or ?on=0')
       return json(await room.setReadonly(on === '1'))
+    }
+  }
+  return text(404, 'Not found')
+}
+
+const NO_COPY = 'No copy for that day (see GET /admin/paint/status)'
+
+async function paintAdmin(request: Request, url: URL, env: Env): Promise<Response> {
+  const wall = paintWall(env)
+  switch (`${request.method} ${url.pathname}`) {
+    case 'GET /admin/paint/status':
+      return json(await wall.status())
+    case 'GET /admin/paint/wall': {
+      const day = url.searchParams.has('day') ? intParam(url, 'day') : undefined
+      if (day === null) return text(400, 'Pass ?day=<UTC day number>, or nothing for the live wall')
+      const data = await wall.exportWall(day)
+      if (!data) return text(404, NO_COPY)
+      return new Response(data, { headers: { 'Content-Type': 'application/octet-stream' } })
+    }
+    case 'POST /admin/paint/wipe': {
+      const [x, y, w, h] = ['x', 'y', 'w', 'h'].map((name) => intParam(url, name))
+      if (x === null || y === null || !w || !h || x >= WALL_SIZE || y >= WALL_SIZE) {
+        return text(400, `Pass ?x=&y=&w=&h= in pixels, with x and y below ${WALL_SIZE}`)
+      }
+      return json(await wall.wipe({ x, y, w, h }))
+    }
+    case 'POST /admin/paint/restore': {
+      const day = intParam(url, 'day')
+      if (day === null) return text(400, 'Pass ?day=<UTC day number>')
+      return (await wall.restore(day)) ? json(await wall.status()) : text(404, NO_COPY)
+    }
+    case 'PUT /admin/paint/readonly': {
+      const on = url.searchParams.get('on')
+      if (on !== '1' && on !== '0') return text(400, 'Pass ?on=1 or ?on=0')
+      return json(await wall.setReadonly(on === '1'))
     }
   }
   return text(404, 'Not found')

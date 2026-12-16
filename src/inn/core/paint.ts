@@ -69,6 +69,78 @@ export function paintStroke(stroke: Stroke, wall: Uint8Array): void {
   walk(stroke.p, (x, y) => (wall[y * WALL_SIZE + x] = stroke.c))
 }
 
+/** A rectangle of wall pixels, edges inclusive. */
+export interface Bounds {
+  x0: number
+  y0: number
+  x1: number
+  y1: number
+}
+
+export function strokeBounds({ p }: Stroke): Bounds {
+  const bounds = { x0: p[0], y0: p[1], x1: p[0], y1: p[1] }
+  for (let i = 2; i < p.length; i += 2) {
+    bounds.x0 = Math.min(bounds.x0, p[i])
+    bounds.x1 = Math.max(bounds.x1, p[i])
+    bounds.y0 = Math.min(bounds.y0, p[i + 1])
+    bounds.y1 = Math.max(bounds.y1, p[i + 1])
+  }
+  return bounds
+}
+
+/**
+ * A client's wall, showing its own strokes before the server answers them.
+ * `displayed` is always `confirmed` plus the unanswered strokes, in order. Painting only sets
+ * pixels, so re-applying them after someone else's stroke reproduces the server's order.
+ */
+export class PaintReplica {
+  /** The server's strokes only. */
+  readonly confirmed = new Uint8Array(WALL_SIZE * WALL_SIZE)
+  readonly displayed = new Uint8Array(WALL_SIZE * WALL_SIZE)
+  /** The visitor's strokes the server hasn't answered yet, oldest first. */
+  private readonly pending: Stroke[] = []
+
+  /** The server may or may not have applied the unanswered strokes, so they are dropped. */
+  reset(wall: Uint8Array): void {
+    this.confirmed.set(wall)
+    this.displayed.set(wall)
+    this.pending.length = 0
+  }
+
+  /** The visitor's stroke, drawn before it is sent. Until then it may grow through `extend`. */
+  draw(stroke: Stroke): void {
+    this.pending.push(stroke)
+    paintStroke(stroke, this.displayed)
+  }
+
+  extend(stroke: Stroke, x: number, y: number): void {
+    stroke.p.push(x, y)
+    paintStroke({ c: stroke.c, p: stroke.p.slice(-4) }, this.displayed)
+  }
+
+  /** Someone else's stroke, in the server's order. */
+  remote(stroke: Stroke): void {
+    paintStroke(stroke, this.confirmed)
+    paintStroke(stroke, this.displayed)
+    for (const own of this.pending) paintStroke(own, this.displayed)
+  }
+
+  /** The server accepted the oldest unanswered stroke. */
+  confirm(): void {
+    const stroke = this.pending.shift()
+    if (stroke) paintStroke(stroke, this.confirmed)
+  }
+
+  /** The server refused the oldest unanswered stroke. Returns it, as only its pixels changed. */
+  reject(): Stroke | undefined {
+    const stroke = this.pending.shift()
+    if (!stroke) return undefined
+    this.displayed.set(this.confirmed)
+    for (const own of this.pending) paintStroke(own, this.displayed)
+    return stroke
+  }
+}
+
 /**
  * Run-length encodes the wall as `[slot, run - 1]` byte pairs.
  * Synchronous, so a connect frame is built in the same event as the strokes around it.

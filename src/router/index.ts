@@ -60,6 +60,11 @@ const innRoutes: RouteRecordRaw[] = import.meta.env.VITE_INN_API_URL
         path: '/inn/chat',
         component: () => import('/@/views/InnChatView.vue'),
         meta: { hideScrollArrows: true }
+      },
+      {
+        path: '/inn/paint',
+        component: () => import('/@/views/InnPaintView.vue'),
+        meta: { hideScrollArrows: true }
       }
     ]
   : []
