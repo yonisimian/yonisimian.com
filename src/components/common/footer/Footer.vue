@@ -30,6 +30,10 @@
       <p>
         © {{ year }} Yehonatan Simian ·
         <YLink :to="'/' + PrivacyRoute" subtle>Privacy</YLink>
+        <template v-if="showInn">
+          ·
+          <YLink to="/inn" subtle>The Inn</YLink>
+        </template>
       </p>
       <DarkTheme class="text-lg" />
     </div>
@@ -48,6 +52,7 @@ import {
 import { trips, tripSlugs, tripPath } from '/@/data/trips'
 
 const year = new Date().getFullYear()
+const showInn = Boolean(import.meta.env.VITE_INN_API_URL)
 
 const taglines = [
   'Software developer, musician, and maker of terrible dad jokes.',

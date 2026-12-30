@@ -53,9 +53,13 @@ const legacyTripRoutes: RouteRecordRaw[] = [
   { path: `/${TripRoute}/:pathMatch(.*)*`, redirect: `/${TripRoute}` }
 ]
 
-// Unfinished Inn pages stay out of builds that don't point at its Worker.
+// The Inn stays out of builds that don't point at its Worker.
 const innRoutes: RouteRecordRaw[] = import.meta.env.VITE_INN_API_URL
   ? [
+      {
+        path: '/inn',
+        component: () => import('/@/views/InnView.vue')
+      },
       {
         path: '/inn/chat',
         component: () => import('/@/views/InnChatView.vue'),

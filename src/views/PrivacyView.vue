@@ -10,7 +10,7 @@
       <p>
         This is a personal website. It has no analytics, no ads, no accounts and no tracking
         cookies. The only personal information I receive is what you choose to send me through the
-        contact form, and I never sell or share it.
+        contact form or post in the Inn, and I never sell or share it.
       </p>
     </section>
 
@@ -26,10 +26,35 @@
     </section>
 
     <section>
+      <h2 class="section-title">The Inn (chat and paint)</h2>
+      <p>
+        The Inn has no accounts. Chat messages and paint strokes are anonymous, but everyone who
+        visits can see them, so please don't post anything personal. They are stored by
+        <a href="https://www.cloudflare.com/privacypolicy/" target="_blank" rel="noreferrer"
+          >Cloudflare</a
+        >
+        until I delete them; I may remove messages or repaint parts of the wall at any time.
+      </p>
+      <p class="mt-2">
+        To limit abuse, your IP address is used to cap how much you can send and how many tabs you
+        can keep open. It is kept only in memory, for a short while, and is never written to storage
+        or logs. Before you join, Cloudflare Turnstile checks that you are not a bot, which
+        processes signals such as your IP address and browser details as described in
+        <a
+          href="https://www.cloudflare.com/turnstile-privacy-policy/"
+          target="_blank"
+          rel="noreferrer"
+          >its privacy notice</a
+        >.
+      </p>
+    </section>
+
+    <section>
       <h2 class="section-title">What is stored on your device</h2>
       <p>
-        The site uses your browser's local storage to remember your theme preference (light/dark)
-        and whether you have visited before. This data never leaves your device.
+        The site uses your browser's local storage to remember your theme preference (light/dark),
+        whether you have visited before, and the palette you view the paint wall in. This data never
+        leaves your device.
       </p>
     </section>
 
@@ -78,7 +103,7 @@
 <script setup lang="ts">
 import { useSeoMeta } from '@unhead/vue'
 
-const lastUpdated = 'November 19, 2026'
+const lastUpdated = 'December 30, 2026'
 
 useSeoMeta({
   title: 'Privacy Policy',

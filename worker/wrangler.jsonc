@@ -6,6 +6,9 @@
   // Served only from its Custom Domain, so nothing else can reach it.
   "workers_dev": false,
   "preview_urls": false,
+  "routes": [{ "pattern": "inn-api.yonisimian.com", "custom_domain": true }],
+  // Otherwise `wrangler dev` rewrites request URLs to the route's host, and the example secrets are refused.
+  "dev": { "host": "localhost" },
   "observability": { "enabled": false },
   "durable_objects": {
     "bindings": [

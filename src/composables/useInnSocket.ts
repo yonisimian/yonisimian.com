@@ -14,6 +14,8 @@ const TURNSTILE_TIMEOUT_MS = 120_000
 const PING_MS = 30_000
 const MIN_BACKOFF_MS = 1_000
 const MAX_BACKOFF_MS = 30_000
+// Long enough to keep the socket across a quick look at another tab.
+const HIDDEN_GRACE_MS = 5 * 60_000
 
 interface Turnstile {
   render(
@@ -90,7 +92,11 @@ async function turnstileToken(container: HTMLElement): Promise<string> {
   })
 }
 
-/** One live socket to an Inn room: Turnstile, version check, keep-alive pings, and reconnects with backoff. */
+/**
+ * One live socket to an Inn room: Turnstile, version check, keep-alive pings, and reconnects with backoff.
+ * A tab hidden for a while gives up its socket, so it holds no seat and isn't counted as here;
+ * it reconnects as soon as it is shown again.
+ */
 export function useInnSocket(room: InnRoom, onMessage: (data: string | ArrayBuffer) => void) {
   const status = ref<InnConnection>('connecting')
   const container = document.createElement('div')
@@ -101,6 +107,11 @@ export function useInnSocket(room: InnRoom, onMessage: (data: string | ArrayBuff
   let failures = 0
   let retryTimer: ReturnType<typeof setTimeout> | undefined
   let pingTimer: ReturnType<typeof setInterval> | undefined
+  let hiddenTimer: ReturnType<typeof setTimeout> | undefined
+  /** Between the start of `connect` and the socket (or the next retry). */
+  let connecting = false
+  /** A retry that came due while the tab was hidden, to run once it is shown. */
+  let retryWhenShown = false
   let stopped = false
 
   async function connect(): Promise<void> {
@@ -109,12 +120,20 @@ export function useInnSocket(room: InnRoom, onMessage: (data: string | ArrayBuff
       status.value = 'offline'
       return
     }
+    // Each attempt costs a Worker request and a Turnstile check, so hidden tabs wait.
+    if (document.hidden) {
+      retryWhenShown = true
+      return
+    }
+    connecting = true
     let token: string
     try {
       token = await turnstileToken(container)
     } catch {
+      connecting = false
       return retry()
     }
+    connecting = false
     if (stopped) return
     const url = new URL(`/${room}`, apiUrl)
     url.protocol = url.protocol === 'https:' ? 'wss:' : 'ws:'
@@ -173,6 +192,30 @@ export function useInnSocket(room: InnRoom, onMessage: (data: string | ArrayBuff
     retryTimer = setTimeout(connect, backoff * (0.5 + Math.random() / 2))
   }
 
+  /** Closes the socket of a tab that stayed hidden; the next `connect` comes when it is shown. */
+  function release(): void {
+    if (!socket) return
+    const ws = socket
+    socket = null
+    clearInterval(pingTimer)
+    ws.close(1000)
+    failures = 0
+    status.value = 'connecting'
+    retryWhenShown = true
+  }
+
+  function onVisibilityChange(): void {
+    clearTimeout(hiddenTimer)
+    if (document.hidden) {
+      hiddenTimer = setTimeout(release, HIDDEN_GRACE_MS)
+      return
+    }
+    if (!retryWhenShown || stopped) return
+    retryWhenShown = false
+    clearTimeout(retryTimer)
+    if (!connecting && !socket) void connect()
+  }
+
   /** Returns whether the frame went out. */
   function send(data: string): boolean {
     if (status.value !== 'open' || socket?.readyState !== WebSocket.OPEN) return false
@@ -182,12 +225,15 @@ export function useInnSocket(room: InnRoom, onMessage: (data: string | ArrayBuff
 
   onMounted(() => {
     document.body.append(container)
+    document.addEventListener('visibilitychange', onVisibilityChange)
     void connect()
   })
 
   onBeforeUnmount(() => {
     stopped = true
+    document.removeEventListener('visibilitychange', onVisibilityChange)
     clearTimeout(retryTimer)
+    clearTimeout(hiddenTimer)
     clearInterval(pingTimer)
     socket?.close(1000)
     socket = null

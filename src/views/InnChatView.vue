@@ -1,10 +1,19 @@
 <template>
   <main class="w-3xl max-w-[92vw] h-[100dvh] mx-auto pt-16 pb-4 flex flex-col gap-1">
-    <header class="flex items-baseline justify-between gap-4">
-      <h1 class="text-3xl font-semibold tracking-tight">Chat</h1>
-      <p v-if="status === 'open' && here" class="text-sm opacity-60">
-        {{ here === 1 ? 'Just you here (for now)' : `${here} here now` }}
-      </p>
+    <header class="flex flex-col gap-2">
+      <RouterLink
+        to="/inn"
+        class="w-fit flex items-center gap-1 text-sm opacity-60 hover:opacity-100 transition-opacity"
+      >
+        <span class="i-ph-caret-left-bold" aria-hidden="true" />
+        The Inn
+      </RouterLink>
+      <div class="flex items-baseline justify-between gap-4">
+        <h1 class="text-3xl font-semibold tracking-tight">Chat</h1>
+        <p v-if="status === 'open' && here" class="text-sm opacity-60">
+          {{ here === 1 ? 'Just you here (for now)' : `${here} here now` }}
+        </p>
+      </div>
     </header>
 
     <YGlassCard :blur="6" class="flex-1 min-h-0 flex flex-col">
