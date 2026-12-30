@@ -31,11 +31,15 @@ export default defineConfig({
       gzipSize: true,
       brotliSize: true
     }),
-    Sitemap({
-      hostname: 'https://yonisimian.com',
-      exclude: ['/family-media', '/family-media/**', '/inn/chat', '/inn/paint'],
-      robots: [{ userAgent: '*', disallow: '/media/' }]
-    }),
+    // Build only: vitest closes its server through closeBundle too, before dist/ exists.
+    {
+      ...Sitemap({
+        hostname: 'https://yonisimian.com',
+        exclude: ['/family-media', '/family-media/**', '/inn/chat', '/inn/paint'],
+        robots: [{ userAgent: '*', disallow: '/media/' }]
+      }),
+      apply: 'build'
+    },
     {
       name: 'require-family-media-host',
       apply: 'build',
